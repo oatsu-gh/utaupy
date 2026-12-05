@@ -28,7 +28,8 @@ Written by Agents ↓ (OK to edit)
 ## convert.py の pytest (2026-12-05)
 
 - [x] tests/test_convert.py を作成 (20 passed, 5 xfailed)
-- [ ] xfail のバグ (未修正)
+- [x] otoini2label が引数の OtoIni を書き換えないよう修正
+- [x] xfail のバグを修正 (26 passed)
   - svp2ust: ノートにテンポが入らず length_ms が TypeError
   - ust2otoini_mono: 先頭 Oto の右ブランク未補正 (休符終了が dt ずれる)
   - ust2otoini_mono: 3 音素時の母音の右ブランクが 2dt ずれる

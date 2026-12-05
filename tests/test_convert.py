@@ -119,9 +119,6 @@ def test_svp2ust_empty() -> None:
     assert convert.svp2ust(make_svp([])).notes == []
 
 
-@pytest.mark.xfail(
-    reason='svp2ust のノートにテンポが登録されず length_ms が計算できない', strict=True
-)
 def test_svp2ust_note_length_ms() -> None:
     """変換後のノートで ms 単位の長さを計算できる。"""
     ust = convert.svp2ust(make_svp([svnote(0, 480, 'あ')]))
@@ -172,9 +169,6 @@ def test_ust2otoini_mono() -> None:
     assert timings(otoini)[1:] == [('k', 400, 500), ('a', 500, 1000), ('a', 1000, 1250)]
 
 
-@pytest.mark.xfail(
-    reason='先頭 Oto の左ブランクを 0 にした分、右ブランクが dt 後ろにずれる', strict=True
-)
 def test_ust2otoini_mono_first_end() -> None:
     """先頭の休符はノート終端で終わる。"""
     ust = make_ust([('R', 480), ('あ', 480)])
@@ -190,7 +184,6 @@ def test_ust2otoini_mono_three_phonemes_start() -> None:
     assert [t[2] for t in timings(otoini)[1:3]] == [500, 600]
 
 
-@pytest.mark.xfail(reason='3音素の母音の右ブランクがノート終端より 2dt 後ろになる', strict=True)
 def test_ust2otoini_mono_three_phonemes_end() -> None:
     """3音素の母音はノート終端で終わる。"""
     ust = make_ust([('R', 480), ('ぐぁ', 480)])
@@ -226,7 +219,6 @@ def test_ust2otoini_invalid_mode() -> None:
         convert.ust2otoini(make_ust([('R', 480)]), WAV, TABLE, mode='vcv')
 
 
-@pytest.mark.xfail(reason='mode="mono" のとき dt が ust2otoini_mono に渡されない', strict=True)
 def test_ust2otoini_mono_dt() -> None:
     """mode="mono" でも dt が反映される。"""
     ust = make_ust([('R', 480), ('か', 480)])
@@ -275,9 +267,6 @@ def test_otoini2label_invalid_mode() -> None:
         convert.otoini2label(OtoIni([make_oto('a', 0, -100)]), mode='vcv')
 
 
-@pytest.mark.xfail(
-    reason='末尾が複数音素の CV だと最後の音素の終了時刻が開始時刻と同じになる', strict=True
-)
 def test_otoini2label_romaji_cv_last_end() -> None:
     """末尾が CV でも最後の母音は右ブランクで終わる。"""
     otoini = OtoIni(
@@ -287,6 +276,18 @@ def test_otoini2label_romaji_cv_last_end() -> None:
         ]
     )
     assert convert.otoini2label(otoini).data[-1].end == 10000000
+
+
+def test_otoini2label_keeps_argument() -> None:
+    """引数の OtoIni は変更しない。"""
+    otos = [
+        make_oto('pau', 0, -500),
+        make_oto('', 500, -100),
+        make_oto('a', 400, -600, preutterance=100),
+    ]
+    otoini = OtoIni(otos)
+    convert.otoini2label(otoini)
+    assert otoini.data == otos
 
 
 # label2otoini ----------------------------------------------------------------

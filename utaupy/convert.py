@@ -52,6 +52,8 @@ def svp2ust(svp: dict, debug: bool = False) -> _ust.Ust:
         ust.notes.append(utaunote)
         if debug:
             print(utaunote.values)
+    # 各ノートで length_ms を計算できるように、テンポを全ノートに反映する
+    ust.reload_tempo()
     return ust
 
 
@@ -74,7 +76,7 @@ def ust2otoini(
         otoini = ust2otoini_romaji_cv(ust, name_wav, d_table, dt, replace=replace, debug=debug)
     elif mode == 'mono':
         print('  変換モード : ひらがな歌詞 → ローマ字モノフォン')
-        otoini = ust2otoini_mono(ust, name_wav, d_table, debug=debug)
+        otoini = ust2otoini_mono(ust, name_wav, d_table, dt=dt, debug=debug)
     else:
         raise ValueError(f'argument "mode" must be in {allowed_modes}')
     return otoini
@@ -201,13 +203,16 @@ def ust2otoini_mono(
             oto.overlap = 0
             oto.preutterance = dt
             oto.consonant = 2 * dt
-            oto.cutoff = simple_oto.cutoff - (2 * dt)
+            oto.cutoff = simple_oto.cutoff
             mono_otoini.append(oto)
         else:
             raise ValueError('len(alias) must be in [1, 2, 3]')
 
+    # 左ブランクを 0 にしても発声終了位置 (右ブランクの絶対時刻) は変えない
+    first_end = mono_otoini[0].cutoff2
     mono_otoini[0].offset = 0
     mono_otoini[0].preutterance = 0
+    mono_otoini[0].cutoff2 = first_end
     return mono_otoini
 
 
@@ -299,7 +304,8 @@ def otoini2label(otoini: _otoini.OtoIni, mode: str = 'auto', debug: bool = False
     # print('  time_order_ratio:', time_order_ratio)
 
     # wavファイルが余計にあるときに追加される行を無視する
-    otoini.data = [oto for oto in otoini if oto.alias != '']
+    # 引数の otoini を変更しないように、新しい OtoIni を作る
+    otoini = _otoini.OtoIni([oto for oto in otoini if oto.alias != ''])
 
     allowed_modes = ('auto', 'mono', 'romaji_cv')
     if mode not in allowed_modes:

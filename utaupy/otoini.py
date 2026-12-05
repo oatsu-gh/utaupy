@@ -220,6 +220,11 @@ class OtoIni(UserList):
                     )  # 固定範囲の位置に左ブランクを移動
                     mono_oto.preutterance = 0
                     mono_otoini.append(mono_oto)
+                # 最後の音素は元の Oto の発声終了位置 (右ブランク) を引き継ぐ
+                if oto.cutoff < 0:  # 負の右ブランクは左ブランクからの相対時刻なので換算する
+                    mono_oto.cutoff = mono_oto.offset - (oto.offset - oto.cutoff)
+                else:  # 0 以上の右ブランクは左ブランクに依存しないのでそのまま
+                    mono_oto.cutoff = oto.cutoff
             else:
                 print('\n[ERROR in otoini.monophonize()]----------------')
                 print('  1エイリアスの音素数は 1, 2, 3 以外対応していません。')
