@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "utaupy"
-version = "1.22.0"
+version = "1.22.1"
 description = "Python3 module for UTAU and singing-databases"
 readme = { file = "README.md", content-type = "text/markdown" }
 license-files = ["LICENSE.md"]
@@ -28,6 +28,8 @@ line-length = 99
 indent-style = 'space'
 quote-style = 'single'
 
-[tool.ruff.lint]
-select = ['ALL']
-ignore = ['E741', 'ERA001']
+[dependency-groups]
+dev = [
+    "ruff>=0.17.6",
+    "ty>=1.2.0",
+]

@@ -1,0 +1,47 @@
+line-length = 99
+indent-width = 4
+
+[format]
+# Prefer single quotes over double quotes.
+quote-style = "single"
+
+[lint]
+allowed-confusables = ["！", "？", "：", "ノ"]
+ignore = [
+    # incorrect-blank-line-before-class
+    "D203",
+    "D211",
+    "D213",
+    # missing-trailing-period
+    "D400",
+    # missing-terminal-punctuation
+    "D415",
+    # lint-too-long (Automatically wrapped by ruff based on line-length configuration)
+    "E501",
+]
+select = [
+    # pydocstyle
+    "D",
+    # pycodestyle
+    "E",
+    # Pyflakes
+    "F",
+    # pyupgrade
+    "UP",
+    # flake8-bugbear
+    "B",
+    # flake8-simplify
+    "SIM",
+    # isort
+    "I",
+    # flake8-annotations
+    "ANN",
+    # Perflint
+    "PERF",
+    # Ruff
+    "RUF",
+    # doc-line-too-long
+    "W505",
+]
+fixable = ["ALL"]
+unfixable = ["F401"]
