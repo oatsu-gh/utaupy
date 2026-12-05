@@ -1,0 +1,2 @@
+# Python ファイルは作業ツリーで常に CRLF (リポジトリ内は LF で保存)
+*.py text eol=crlf
