@@ -6,13 +6,17 @@ Sinsy仕様のHTSフルコンテキストラベルを扱うモジュール
 forループが多いのでpypy3を使っても良いかも。(とくにdeepcopyが重い)
 """
 
+from __future__ import annotations
+
 # import json
 import re
 from collections import UserList
+from collections.abc import Container, Iterable
 from copy import copy, deepcopy
 from decimal import ROUND_HALF_UP, Decimal
 from itertools import chain
-from typing import Union
+from pathlib import Path
+from typing import Any, cast
 
 from . import label as _label  # pylint: disable=relative-beyond-top-level
 
@@ -266,7 +270,7 @@ ABSPITCH_TO_NOTENUM_DICT = {
 }
 
 
-def load(source):
+def load(source: str | list[str] | Song) -> HTSFullLabel:
     """HTSフルコンテキストラベル(Sinsy用)を読み取る
 
     source: path, lines
@@ -275,35 +279,30 @@ def load(source):
     return full_label.load(source)
 
 
-def notenum_to_abspitch(notenum) -> str:
-    """
-    音高をC4のような記法に変換する
-    """
+def notenum_to_abspitch(notenum: int | str) -> str:
+    """音高をC4のような記法に変換する"""
     return NOTENUM_TO_ABSPITCH_DICT[str(notenum)]
 
 
-def abspitch_to_notenum(abspitch: str):
-    """
-    音高をノート番号に変換する
-    """
+def abspitch_to_notenum(abspitch: str) -> int | str:
+    """音高をノート番号に変換する"""
     return ABSPITCH_TO_NOTENUM_DICT[abspitch]
 
 
 class HTSFullLabel(UserList):
-    """
-    HTSのフルコンテキストラベルの1行を扱うクラス
+    """HTSのフルコンテキストラベルの1行を扱うクラス
+
     OneLine からなる list
     [OneLine, OneLine, ..., OneLine]
     """
 
-    def __init__(self, init=None):
+    def __init__(self, init: Iterable[OneLine] | None = None) -> None:
+        """HTSFullLabel を初期化する。"""
         super().__init__(init)
         self.song = Song()
 
     def as_mono(self) -> _label.Label:
-        """
-        モノラベルに変換する
-        """
+        """モノラベルに変換する"""
         # TODO: 内包表記かlambda式で高速化
         mono_label = _label.Label()
         for oneline in self:
@@ -314,9 +313,15 @@ class HTSFullLabel(UserList):
             mono_label.append(mono_phoneme)
         return mono_label
 
-    def write(self, path, strict_sinsy_style: bool = False, mode='w', encoding='utf-8') -> str:
-        """
-        ファイル出力する
+    def write(
+        self,
+        path: str | Path,
+        strict_sinsy_style: bool = False,
+        mode: str = 'w',
+        encoding: str = 'utf-8',
+    ) -> str:
+        """ファイル出力する
+
         strict_sinsy_style: bool:
             「休符の長さ」が前後の発声に影響するかどうかを左右する。
             Trueのときは d, f における休符の長さ情報が削除されて 'xx' になる。
@@ -334,11 +339,8 @@ class HTSFullLabel(UserList):
             f.write(s)
         return s
 
-    def load(self, source, encoding='utf-8'):
-        """
-        ファイル、文字列、文字列のリスト、Songオブジェクトの
-        いずれかより値を取得して登録する。
-        """
+    def load(self, source: str | list[str] | Song, encoding: str = 'utf-8') -> HTSFullLabel:
+        """ファイル、文字列、文字列のリスト、Songオブジェクトのいずれかより値を取得して登録する。"""
         if isinstance(source, str):
             self._load_from_path(source, encoding=encoding)
             self.generate_songobj()
@@ -352,10 +354,8 @@ class HTSFullLabel(UserList):
             raise TypeError(f'Type of the argument "source" must be str, list or {Song}.')
         return self
 
-    def _load_from_path(self, path, encoding: str = 'utf-8'):
-        """
-        ファイルをもとに値を登録する。
-        """
+    def _load_from_path(self, path: str | Path, encoding: str = 'utf-8') -> HTSFullLabel:
+        """ファイルをもとに値を登録する。"""
         # パスに半角スペースが入っている場合に出現する引用符を除去
         path = str(path).strip('"')
         # ファイルを読み取って行のリストにする
@@ -369,10 +369,8 @@ class HTSFullLabel(UserList):
         self._load_from_lines(lines)
         return self
 
-    def _load_from_lines(self, lines: list):
-        """
-        文字列のリスト(行のリスト)をもとに値を登録する。
-        """
+    def _load_from_lines(self, lines: list[str]) -> HTSFullLabel:
+        """文字列のリスト(行のリスト)をもとに値を登録する。"""
         # 各行を解析してHTSFullLabelに追加する。
         for line in lines:
             # 1行分の情報用のオブジェクトを生成
@@ -386,7 +384,9 @@ class HTSFullLabel(UserList):
             # コンテキスト文字列を /A: などの文字列で区切って一次元リストにする
             l_contexts = re.split('/.:', str_contexts)
             # 特定の文字でさらに区切って二次元リストにする
-            sep = re.escape('=+-~∼!@#$%^ˆ&;_|[]')
+            # NOTE: U+223C (TILDE OPERATOR) と U+02C6 (MODIFIER LETTER CIRCUMFLEX ACCENT) は
+            #       ラベル中に現れうる区切り文字として意図的に含めている
+            sep = re.escape('=+-~∼!@#$%^ˆ&;_|[]')  # noqa: RUF001
             l_contexts_2d = [re.split((f'[{sep}]'), s) for s in l_contexts]
             # 1行分の情報用のオブジェクトに、各種コンテキストを登録する
             ol.p, ol.a, ol.b, ol.c, ol.d, ol.e, ol.f, ol.g, ol.h, ol.i, ol.j = l_contexts_2d
@@ -394,24 +394,20 @@ class HTSFullLabel(UserList):
             self.append(ol)
         return self
 
-    def _load_from_songobj(self, songobj: list):
-        """
-        hts.Song オブジェクトをもとにコンテキストを登録する。
-        """
+    def _load_from_songobj(self, songobj: Song) -> HTSFullLabel:
+        """hts.Song オブジェクトをもとにコンテキストを登録する。"""
         self.song = songobj
         return self
 
-    def fill_contexts_from_songobj(self):
-        """
-        自身が持つSongオブジェクトをもとにコンテキスト情報を埋める。
-        """
+    def fill_contexts_from_songobj(self) -> HTSFullLabel:
+        """自身が持つSongオブジェクトをもとにコンテキスト情報を埋める。"""
         song = self.song
         dummy_note = Note()
         dummy_syllable = Syllable()
         dummy_syllable.append(Phoneme())
         dummy_note.append(dummy_syllable)
 
-        notes = [dummy_note] + song + [deepcopy(dummy_note)]
+        notes = [dummy_note, *song, deepcopy(dummy_note)]
 
         onelines = []
         for i_n, note in enumerate(notes[1:-1], 1):
@@ -437,11 +433,9 @@ class HTSFullLabel(UserList):
         self.fill_phonemes()
         return self
 
-    def fill_phonemes(self):
-        """
-        Phoneme をもとに、前後の音素に関する項を埋める。
-        """
-        extended_self = [OneLine(), OneLine()] + self.data + [OneLine(), OneLine()]
+    def fill_phonemes(self) -> HTSFullLabel:
+        """Phoneme をもとに、前後の音素に関する項を埋める。"""
+        extended_self = [OneLine(), OneLine(), *self.data, OneLine(), OneLine()]
         # ol is OneLine objec
         for i, ol in enumerate(extended_self[2:-2], 2):
             ol.before_previous_phoneme = extended_self[i - 2].phoneme
@@ -450,9 +444,9 @@ class HTSFullLabel(UserList):
             ol.after_next_phoneme = extended_self[i + 2].phoneme
         return self
 
-    def generate_songobj(self):
-        """
-        フルコンテキストラベルの情報をもとにSongオブジェクトをつくる。
+    def generate_songobj(self) -> None:
+        """フルコンテキストラベルの情報をもとにSongオブジェクトをつくる。
+
         self.song に格納する。
         """
         # Song は1つの HTSFullLabel につき1つだけなので、ループする必要がない。
@@ -492,13 +486,14 @@ class HTSFullLabel(UserList):
 
 
 class OneLine:
-    """
-    HTSのフルコンテキストラベルの1行を扱うクラス
+    """HTSのフルコンテキストラベルの1行を扱うクラス
+
     ファイルを読み取って HTSFullLabel を生成するときと、
     HTSFullLabel をファイル入出力するときに使う。
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
+        """OneLine を初期化する。"""
         self.before_previous_phoneme = Phoneme()
         self.previous_phoneme = Phoneme()
         self.phoneme = Phoneme()
@@ -515,7 +510,8 @@ class OneLine:
         self.next_phrase = Phrase()
         self.song = Song()
 
-    def __str__(self):
+    def __str__(self) -> str:
+        """フルコンテキストラベルの1行分の文字列を返す。"""
         # pylint: disable=consider-using-f-string, line-too-long
         str_self = ''.join(
             (
@@ -540,49 +536,39 @@ class OneLine:
                 '/J:{}~{}@{}'.format(*self.j),
             )
         )
-        return str_self  # noqa: RET504
+        return str_self
 
     @property
     def start(self) -> int:
-        """
-        発声開始時刻
-        """
+        """発声開始時刻"""
         return int(self.phoneme.start)
 
     @start.setter
-    def start(self, start_time: int):
+    def start(self, start_time: int) -> None:
         self.phoneme.start = start_time
 
     @property
     def end(self) -> int:
-        """
-        発声終了時刻
-        """
+        """発声終了時刻"""
         return int(self.phoneme.end)
 
     @end.setter
-    def end(self, end_time: int):
+    def end(self, end_time: int) -> None:
         self.phoneme.end = end_time
 
     @property
     def duration(self) -> int:
-        """
-        発声時間の長さ (発声終了時刻-発声開始時刻)
-        """
+        """発声時間の長さ (発声終了時刻-発声開始時刻)"""
         return self.phoneme.end - self.phoneme.start
 
     @property
     def symbol(self) -> str:
-        """
-        音素記号
-        """
+        """音素記号"""
         return self.phoneme.identity
 
     @property
     def p(self) -> list:
-        """
-        音素に関するコンテキスト
-        """
+        """音素に関するコンテキスト"""
         p = [
             self.phoneme.language_independent_identity,
             self.before_previous_phoneme.identity,
@@ -601,10 +587,10 @@ class OneLine:
             self.phoneme.distance_to_next_vowel,
             self.phoneme.undefined_context,
         ]
-        return p  # noqa: RET504
+        return p
 
     @p.setter
-    def p(self, phoneme_contexts: list):
+    def p(self, phoneme_contexts: list) -> None:
         (
             self.phoneme.language_independent_identity,
             self.before_previous_phoneme.identity,
@@ -626,127 +612,111 @@ class OneLine:
 
     @property
     def a(self) -> list:
-        """
-        直前の音節のコンテキスト
-        """
+        """直前の音節のコンテキスト"""
         return self.previous_syllable.contexts
 
     @a.setter
-    def a(self, syllable_contexts: list):
+    def a(self, syllable_contexts: list) -> None:
         self.previous_syllable.contexts = syllable_contexts
 
     @property
     def b(self) -> list:
-        """
-        現在の音節のコンテキスト
-        """
+        """現在の音節のコンテキスト"""
         return self.syllable.contexts
 
     @b.setter
-    def b(self, syllable_contexts: list):
+    def b(self, syllable_contexts: list) -> None:
         self.syllable.contexts = syllable_contexts
 
     @property
     def c(self) -> list:
-        """
-        直後の音節のコンテキスト
-        """
+        """直後の音節のコンテキスト"""
         return self.next_syllable.contexts
 
     @c.setter
-    def c(self, syllable_contexts: list):
+    def c(self, syllable_contexts: list) -> None:
         self.next_syllable.contexts = syllable_contexts
 
     @property
     def d(self) -> list:
-        """
-        直前のノートのコンテキスト
-        """
+        """直前のノートのコンテキスト"""
         return self.previous_note.contexts
 
     @d.setter
-    def d(self, note_contexts: list):
+    def d(self, note_contexts: list) -> None:
         self.previous_note.contexts = note_contexts
 
     @property
     def e(self) -> list:
-        """
-        現在のノートのコンテキスト
-        """
+        """現在のノートのコンテキスト"""
         return self.note.contexts
 
     @e.setter
-    def e(self, note_contexts: list):
+    def e(self, note_contexts: list) -> None:
         self.note.contexts = note_contexts
 
     @property
     def f(self) -> list:
-        """
-        直後のノートのコンテキスト
-        """
+        """直後のノートのコンテキスト"""
         return self.next_note.contexts
 
     @f.setter
-    def f(self, note_contexts: list):
+    def f(self, note_contexts: list) -> None:
         self.next_note.contexts = note_contexts
 
     @property
     def g(self) -> list:
-        """
-        直前のフレーズのコンテキスト
-        """
+        """直前のフレーズのコンテキスト"""
         return self.previous_phrase.contexts
 
     @g.setter
-    def g(self, phrase_contexts: list):
+    def g(self, phrase_contexts: list) -> None:
         self.previous_phrase.contexts = phrase_contexts
 
     @property
     def h(self) -> list:
-        """
-        現在のフレーズのコンテキスト
-        """
+        """現在のフレーズのコンテキスト"""
         return self.phrase.contexts
 
     @h.setter
-    def h(self, phrase_contexts: list):
+    def h(self, phrase_contexts: list) -> None:
         self.phrase.contexts = phrase_contexts
 
     @property
     def i(self) -> list:
-        """
-        直後のフレーズのコンテキスト
-        """
+        """直後のフレーズのコンテキスト"""
         return self.next_phrase.contexts
 
     @i.setter
-    def i(self, phrase_contexts: list):
+    def i(self, phrase_contexts: list) -> None:
         self.next_phrase.contexts = phrase_contexts
 
     @property
     def j(self) -> list:
-        """
-        (現在の)楽曲のコンテキスト
+        """(現在の)楽曲のコンテキスト
+
         1ファイル1曲。
         """
         return self.song.contexts
 
     @j.setter
-    def j(self, song_contexts: list):
+    def j(self, song_contexts: list) -> None:
         self.song.contexts = song_contexts
 
 
 class Song(UserList):
-    """
-    曲を扱うクラス
+    """曲を扱うクラス
+
     今日の曲(j1-j3)
     [Phrase, Phrase, ..., Phrase]
     [Note, Note, ..., Note]
     """
 
-    def __init__(self, init=None):
+    def __init__(self, init: Iterable[Note] | None = None) -> None:
+        """Song を初期化する。"""
         super().__init__(init)
-        self.contexts = ['xx'] * 3
+        # 'xx' または数値が入るため、要素の型は不定
+        self.contexts: list[Any] = ['xx'] * 3
         self.number_of_measures = 'xx'
 
     # @property
@@ -757,41 +727,31 @@ class Song(UserList):
     #     return self
 
     @property
-    def all_notes(self):
-        """
-        Noteをすべて並べたリストを返す。
-        """
+    def all_notes(self) -> list[Note]:
+        """Noteをすべて並べたリストを返す。"""
         return self.data
 
     @property
-    def all_syllables(self):
-        """
-        Syllableをすべて並べたリストを返す。
-        """
+    def all_syllables(self) -> list[Syllable]:
+        """Syllableをすべて並べたリストを返す。"""
         return list(chain.from_iterable(self.all_notes))
 
     @property
-    def all_phonemes(self):
-        """
-        Phonemeをすべて並べたリストを返す。
-        """
+    def all_phonemes(self) -> list[Phoneme]:
+        """Phonemeをすべて並べたリストを返す。"""
         return list(chain.from_iterable(self.all_syllables))
 
     @property
-    def number_of_phrases(self):
-        """
-        楽曲内のフレーズ数。(j3)
-        """
+    def number_of_phrases(self) -> int | str:
+        """楽曲内のフレーズ数。(j3)"""
         return self.contexts[2]
 
     @number_of_phrases.setter
-    def number_of_phrases(self, number: int):
+    def number_of_phrases(self, number: int) -> None:
         self.contexts[2] = number
 
     def as_mono(self) -> _label.Label:
-        """
-        モノラベルに変換する
-        """
+        """モノラベルに変換する"""
         mono_label = _label.Label()
         for full_phoneme in self.all_phonemes:
             mono_phoneme = _label.Phoneme()
@@ -803,14 +763,14 @@ class Song(UserList):
 
     def write(
         self,
-        path,
+        path: str | Path,
         strict_sinsy_style: bool = False,
         as_mono: bool = False,
-        mode='w',
-        encoding='utf-8',
-    ) -> Union[HTSFullLabel, _label.Label]:
-        """
-        ファイル出力する。
+        mode: str = 'w',
+        encoding: str = 'utf-8',
+    ) -> HTSFullLabel | _label.Label:
+        """ファイル出力する。
+
         HTSFullLabelからではなく、USTなどからSongが直接生成されている場合に対応する。
         """
         full_label = HTSFullLabel()
@@ -825,10 +785,8 @@ class Song(UserList):
         full_label.write(path, strict_sinsy_style=strict_sinsy_style, mode=mode, encoding=encoding)
         return full_label
 
-    def reset_time(self):
-        """
-        ノート長をもとに、Sinsyの出力と同じになるように、
-        Phonemeオブジェクトのstartとendを計算して登録する。
+    def reset_time(self) -> None:
+        """ノート長をもとに、Sinsyの出力と同じになるように、Phonemeオブジェクトのstartとendを計算して登録する。
 
         単位は100ns
         100ns単位での長さがすでに計算されているものとする。(note.length_100ns)
@@ -837,34 +795,29 @@ class Song(UserList):
         t_end = 0
         for note in self.all_notes:
             phonemes_in_note = tuple(chain.from_iterable(note))
-            t_end += note.length_100ns
+            # tempo と length が設定済みの前提なので Decimal
+            t_end += cast('Decimal', note.length_100ns)
             for phoneme in phonemes_in_note:
                 phoneme.start = Decimal(t_start).quantize(Decimal('0'), rounding=ROUND_HALF_UP)
                 phoneme.end = Decimal(t_end).quantize(Decimal('0'), rounding=ROUND_HALF_UP)
             t_start = t_end
 
-    def reload_time(self):
-        """
-        発声終了時刻 = 次の音素の発声開始時刻 となるように時刻を再計算する。
-        """
+    def reload_time(self) -> None:
+        """発声終了時刻 = 次の音素の発声開始時刻 となるように時刻を再計算する。"""
         phonemes = self.all_phonemes
         for i, phoneme in enumerate(phonemes[:-1]):
             phoneme.end = phonemes[i + 1].start
 
-    def autofill(self, hts_conf: Union[None, dict] = None):
-        """
-        自動補完可能なものをすべて自動補完する。
-        """
+    def autofill(self, hts_conf: dict | None = None) -> None:
+        """自動補完可能なものをすべて自動補完する。"""
         # この順でやらないと、p1が未設定の状態で Note.is_rest() をやってしまう
         self._fill_phoneme_contexts(hts_conf)
         self._fill_syllable_contexts()
         self._fill_note_contexts()
         self._fill_song_contexts()
 
-    def _fill_phoneme_contexts(self, hts_conf: Union[None, dict]):
-        """
-        p1, p12, p13, p14, p15 を補完する。
-        """
+    def _fill_phoneme_contexts(self, hts_conf: dict | None) -> None:
+        """p1, p12, p13, p14, p15 を補完する。"""
         # p12, p13, p14, p15を埋める
         if hts_conf is None:
             self._fill_p1(vowels=VOWELS, pauses=PAUSES, silences=SILENCES, breaks=BREAKS)
@@ -878,7 +831,13 @@ class Song(UserList):
         self._fill_p12_p13()
         self._fill_p14_p15()
 
-    def _fill_p1(self, vowels, pauses, silences, breaks):
+    def _fill_p1(
+        self,
+        vowels: Container[str],
+        pauses: Container[str],
+        silences: Container[str],
+        breaks: Container[str],
+    ) -> None:
         # p1 を埋める
         for phoneme in self.all_phonemes:
             phoneme_identity = phoneme.identity
@@ -895,10 +854,8 @@ class Song(UserList):
             else:
                 phoneme.language_independent_identity = 'c'
 
-    def _fill_p12_p13(self):
-        """
-        p12 と p13 (音節内での位置) を補完する。
-        """
+    def _fill_p12_p13(self) -> None:
+        """p12 と p13 (音節内での位置) を補完する。"""
         for syllable in self.all_syllables:
             len_syllable = len(syllable)
             for i, phoneme in enumerate(syllable):
@@ -907,10 +864,8 @@ class Song(UserList):
                 # p13
                 phoneme.position_backward = len_syllable - i
 
-    def _fill_p14_p15(self):
-        """
-        p14 と p15 (母音からの距離) を補完する。
-        """
+    def _fill_p14_p15(self) -> None:
+        """p14 と p15 (母音からの距離) を補完する。"""
         # p14
         for syllable in self.all_syllables:
             distance = None
@@ -942,10 +897,8 @@ class Song(UserList):
                 else:
                     distance += 1
 
-    def _fill_syllable_contexts(self):
-        """
-        b1, b2, b3 を補完する。
-        """
+    def _fill_syllable_contexts(self) -> None:
+        """b1, b2, b3 を補完する。"""
         for note in self.all_notes:
             len_note = len(note)
             for i, syllable in enumerate(note):
@@ -956,8 +909,8 @@ class Song(UserList):
                 # b3
                 syllable.position_backward = len_note - i
 
-    def _fill_note_contexts(self):
-        """e を補完する。
+    def _fill_note_contexts(self) -> None:
+        """E を補完する。
 
         必要なデータ:
             - e1: 絶対音高
@@ -981,7 +934,7 @@ class Song(UserList):
             # e8 の情報をもとに e7 を埋める。テンポ情報(e5)がないと困る。
             # 100ns単位での長さも登録する。
             if note.tempo != 'xx' and note.length != 'xx':
-                note.length_10ms = Decimal(note.length_100ns / 100000).quantize(
+                note.length_10ms = Decimal(cast('Decimal', note.length_100ns) / 100000).quantize(
                     Decimal('0'), rounding=ROUND_HALF_UP
                 )
 
@@ -997,9 +950,9 @@ class Song(UserList):
         # 音高の前後変化を埋める
         self._fill_e57_e58()
 
-    def _fill_e18_e19(self):
-        """
-        「Phrase内で何番目か(e18, e19)」の項を埋める。
+    def _fill_e18_e19(self) -> None:
+        """「Phrase内で何番目か(e18, e19)」の項を埋める。
+
         Phraseの扱いは難しいので、「休符からの距離」を代わりに用いる。
         """
         counter = 'xx'
@@ -1029,9 +982,8 @@ class Song(UserList):
                 counter += 1
                 note.position_backward = counter
 
-    def _fill_e20_e21_100ns(self):
-        """
-        「フレーズ内での位置(100ms単位での表記) (e20, e21)」の項を埋める。
+    def _fill_e20_e21_100ns(self) -> None:
+        """「フレーズ内での位置(100ms単位での表記) (e20, e21)」の項を埋める。
 
         e18とe19のデータがある前提で実行する。
         10msでの累計だとずれるので100nsで計算してから10msに直して登録する。
@@ -1049,14 +1001,14 @@ class Song(UserList):
             elif note.position == 1:
                 note.position_100ms = 0
                 note.position_100ns = 0
-                counter_100ns += note.length_100ns
+                counter_100ns += cast('Decimal', note.length_100ns)
             # 休符でもなくて最初のノートでもないとき
             else:
                 note.position_100ms = Decimal(counter_100ns / 1000000).quantize(
                     Decimal('0'), rounding=ROUND_HALF_UP
                 )
                 note.position_100ns = counter_100ns
-                counter_100ns += note.length_100ns
+                counter_100ns += cast('Decimal', note.length_100ns)
 
         counter_100ns = 0
         # 次の休符から数えた時間を登録する。
@@ -1068,20 +1020,20 @@ class Song(UserList):
                 note.position_100ns_backward = None
             # フレーズ中で最後のノートのときは時間をリセットして、累積時間を増やす。
             elif note.position_backward == 1:
-                counter_100ns = note.length_100ns
+                counter_100ns = cast('Decimal', note.length_100ns)
                 note.position_100ms_backward = Decimal(counter_100ns / 1000000).quantize(
                     Decimal('0'), rounding=ROUND_HALF_UP
                 )
                 note.position_100ns_backward = counter_100ns
             # 休符でもなくて最後のノートでもないとき
             else:
-                counter_100ns += note.length_100ns
+                counter_100ns += cast('Decimal', note.length_100ns)
                 note.position_100ms_backward = Decimal(counter_100ns / 1000000).quantize(
                     Decimal('0'), rounding=ROUND_HALF_UP
                 )
                 note.position_100ns_backward = counter_100ns
 
-    def _fill_e22_e23(self):
+    def _fill_e22_e23(self) -> None:
         """「フレーズ内での位置(96分音符単位) (e22, e23)」の項を埋める。
 
         e18とe19のデータがある前提で実行する。
@@ -1118,9 +1070,9 @@ class Song(UserList):
                 counter += int(note.length)
                 note.contexts[22] = counter
 
-    def _fill_e24_e25(self):
-        """
-        「フレーズ内での位置(パーセント表記) (e24, e25)」の項を埋める。
+    def _fill_e24_e25(self) -> None:
+        """「フレーズ内での位置(パーセント表記) (e24, e25)」の項を埋める。
+
         e18, e19, length_100ns のデータがある前提で実行する。
         """
         notes = self.all_notes
@@ -1133,16 +1085,17 @@ class Song(UserList):
                 counter_100ns = 0
                 note.contexts[23] = 'xx'
             elif note.position == 1:
-                phrase_length_100ns = note.position_100ns_backward
+                # 休符でないノートでは _fill_e20_e21_100ns で数値が設定済み
+                phrase_length_100ns = cast('Decimal | int', note.position_100ns_backward)
                 note.contexts[23] = Decimal(100 * counter_100ns / phrase_length_100ns).quantize(
                     Decimal('0'), rounding=ROUND_HALF_UP
                 )
-                counter_100ns += note.length_100ns
+                counter_100ns += cast('Decimal', note.length_100ns)
             else:
                 note.contexts[23] = Decimal(100 * counter_100ns / phrase_length_100ns).quantize(
                     Decimal('0'), rounding=ROUND_HALF_UP
                 )
-                counter_100ns += note.length_100ns
+                counter_100ns += cast('Decimal', note.length_100ns)
 
         # NOTE: 次のブロックの処理でうまくいかなかった場合、コメント部分のコードを使う。
         for note in notes:
@@ -1167,16 +1120,16 @@ class Song(UserList):
         #         phrase_length_100ns = note.position_100ns + note.length_100ns
         #         counter_100ns = note.length_100ns
         #         note.contexts[24] = Decimal(100 * counter_100ns / phrase_length_100ns
-        #                                     ).quantize(Decimal('0'), rounding=ROUND_HALF_UP)  # noqa: E501
-        #     # 休符でもなくて最後のノートでもないときは普通に登録して、累積時間を増やす。  # noqa: E501
+        #                                     ).quantize(Decimal('0'), rounding=ROUND_HALF_UP)
+        #     # 休符でもなくて最後のノートでもないときは普通に登録して、累積時間を増やす。
         #     else:
-        #         counter_100ns += note.length_100ns
+        #         counter_100ns += cast('Decimal', note.length_100ns)
         #         note.contexts[24] = Decimal(100 * counter_100ns / phrase_length_100ns
-        #                                     ).quantize(Decimal('0'), rounding=ROUND_HALF_UP)  # noqa: E501
+        #                                     ).quantize(Decimal('0'), rounding=ROUND_HALF_UP)
 
-    def _fill_e57_e58(self):
-        """
-        「前後のノートとの音高差 (e57, e58)」の項を埋める。
+    def _fill_e57_e58(self) -> None:
+        """「前後のノートとの音高差 (e57, e58)」の項を埋める。
+
         e1がある前提で実行する。
         休符が入ると死ぬw
         """
@@ -1200,7 +1153,8 @@ class Song(UserList):
             # 直前のノートも今のノートも音符のとき
             previous_notenum = abspitch_to_notenum(previous_abspitch)
             current_notenum = abspitch_to_notenum(current_abspitch)
-            pitch_difference = previous_notenum - current_notenum
+            # 休符はスキップ済みなのでノート番号は int
+            pitch_difference = cast('int', previous_notenum) - cast('int', current_notenum)
             note.contexts[56] = f'{"p" if pitch_difference >= 0 else "m"}{abs(pitch_difference)}'
 
         # e58 を埋める
@@ -1223,19 +1177,16 @@ class Song(UserList):
             # 直前のノートも今のノートも音符のとき
             previous_notenum = abspitch_to_notenum(previous_abspitch)
             current_notenum = abspitch_to_notenum(current_abspitch)
-            pitch_difference = previous_notenum - current_notenum
+            # 休符はスキップ済みなのでノート番号は int
+            pitch_difference = cast('int', previous_notenum) - cast('int', current_notenum)
             note.contexts[57] = f'{"p" if pitch_difference >= 0 else "m"}{abs(pitch_difference)}'
 
-    def _fill_song_contexts(self):
-        """
-        Songオブジェクトのコンテキストを自動補完する。
-        """
+    def _fill_song_contexts(self) -> None:
+        """Songオブジェクトのコンテキストを自動補完する。"""
         self._fill_j3()
 
-    def _fill_j3(self):
-        """
-        Songオブジェクト内のフレーズ数(j3) の項を埋める。
-        """
+    def _fill_j3(self) -> None:
+        """Songオブジェクト内のフレーズ数(j3) の項を埋める。"""
         notes = self.all_notes
         previous_note_is_rest = notes[0].is_rest()
 
@@ -1262,14 +1213,15 @@ class Phrase(UserList):
     [Note, Note, Note, ..., Note]
     """
 
-    def __init__(self, init=None):
+    def __init__(self, init: Iterable[Note] | None = None) -> None:
+        """Phrase を初期化する。"""
         super().__init__(init)
-        self.contexts = ['xx'] * 2
+        # 'xx' または数値が入るため、要素の型は不定
+        self.contexts: list[Any] = ['xx'] * 2
 
     @property
-    def number_of_syllables(self):
-        """
-        フレーズ内の音節数。
+    def number_of_syllables(self) -> int | str:
+        """フレーズ内の音節数。
 
         OneLine からSongを生成するときに使うかも。
         フレーズの切り替わり判定をするときに使うかも。
@@ -1278,26 +1230,26 @@ class Phrase(UserList):
         return self.contexts[0]
 
     @number_of_syllables.setter
-    def number_of_syllables(self, number):
+    def number_of_syllables(self, number: int) -> None:
         self.contexts[0] = number
 
     @property
-    def number_of_phonemes(self):
-        """
-        フレーズ内の音素数。
+    def number_of_phonemes(self) -> int | str:
+        """フレーズ内の音素数。
+
         OneLine からSongを生成するときに使う。
         """
         return self.contexts[1]
 
     @number_of_phonemes.setter
-    def number_of_phonemes(self, number):
+    def number_of_phonemes(self, number: int) -> None:
         self.contexts[1] = number
 
 
 class Note(UserList):
-    """
-    ノートまたは休符を扱うクラス
-    1ノート（ノートと休符）を扱うクラス
+    """ノートまたは休符を扱うクラス
+
+    1ノート(ノートと休符)を扱うクラス
     昨日のノート D (d1~d5)
     今日のノート E (e1~e60)
     明日のノート F (f1~f5)
@@ -1305,131 +1257,129 @@ class Note(UserList):
     [Syllable, Syllable, ..., Syllable]
     """
 
-    def __init__(self, init=None):
+    def __init__(self, init: Iterable[Syllable] | None = None) -> None:
+        """Note を初期化する。"""
         super().__init__(init)
-        self.contexts = ['xx'] * 60
-        self.position_100ns: int = None
-        self.position_100ns_backward: int = None
+        # 'xx' または数値・文字列が入るため、要素の型は不定
+        self.contexts: list[Any] = ['xx'] * 60
+        self.position_100ns: Decimal | int | None = None
+        self.position_100ns_backward: Decimal | int | None = None
 
     @property
-    def absolute_pitch(self):
-        """
-        ノートの絶対音高 (C0-G9) (e1)
+    def absolute_pitch(self) -> str:
+        """ノートの絶対音高 (C0-G9) (e1)
+
         # TODO: 番号でもsetできるようにする。
         """
         return self.contexts[0]
 
     @absolute_pitch.setter
-    def absolute_pitch(self, absolute_pitch: str = None, notenum: int = None):
-        """
-        absolute_pitch: C0-G9 のような表記
+    def absolute_pitch(
+        self, absolute_pitch: str | None = None, notenum: int | None = None
+    ) -> None:
+        """absolute_pitch: C0-G9 のような表記
+
         notenum: MIDIなどの note number による表記(C-1:0 ~ G9:127)
         """
         # どちらか片方は必須だし、
         # 片方しか利用できませんよというやつ
-        assert not (absolute_pitch is None) == (notenum is None)
+        assert (absolute_pitch is None) != (notenum is None)
         if absolute_pitch is not None:
             self.contexts[0] = absolute_pitch
         else:
+            # 上の assert により notenum は None ではない
+            assert notenum is not None
             self.contexts[0] = notenum_to_abspitch(notenum)
 
     @property
-    def relative_pitch(self) -> int:
-        """
-        ノートの相対音高(e2)
-        """
+    def relative_pitch(self) -> int | str:
+        """ノートの相対音高(e2)"""
         return self.contexts[1]
 
     @relative_pitch.setter
-    def relative_pitch(self, relative_pitch: int):
+    def relative_pitch(self, relative_pitch: int) -> None:
         self.contexts[1] = relative_pitch
 
     @property
-    def key(self):
-        """
-        ノートのキー(e3)
-        """
+    def key(self) -> int | str:
+        """ノートのキー(e3)"""
         return self.contexts[2]
 
     @key.setter
-    def key(self, key: int):
+    def key(self, key: int) -> None:
         self.contexts[2] = key
 
     @property
-    def beat(self):
-        """
-        拍子情報(e4)
+    def beat(self) -> str:
+        """拍子情報(e4)
+
         3/4 とか 4/4 とか 6/8 とか
         """
         return self.contexts[3]
 
     @beat.setter
-    def beat(self, beat: str):
+    def beat(self, beat: str) -> None:
         self.contexts[3] = str(beat)
 
     @property
-    def notenum(self):
-        """
-        音高をノート番号で取得する
+    def notenum(self) -> int | str:
+        """音高をノート番号で取得する
+
         ラベルファイルには記録されないが、
         C4のような表記でe1に記録される。
         """
         return abspitch_to_notenum(self.absolute_pitch)
 
     @notenum.setter
-    def notenum(self, notenum):
+    def notenum(self, notenum: int | str) -> None:
         self.absolute_pitch = notenum_to_abspitch(notenum)
 
     @property
-    def tempo(self):
-        """
-        テンポ(e5)
-        """
+    def tempo(self) -> int | float | Decimal | str:
+        """テンポ(e5)"""
         return self.contexts[4]
 
     @tempo.setter
-    def tempo(self, tempo: int):
+    def tempo(self, tempo: int | float | Decimal | str) -> None:
         self.contexts[4] = tempo
 
     @property
-    def number_of_syllables(self):
-        """
-        ノート内音節数(e6)
-        """
+    def number_of_syllables(self) -> int | str:
+        """ノート内音節数(e6)"""
         return self.contexts[5]
 
     @number_of_syllables.setter
-    def number_of_syllables(self, number: int):
+    def number_of_syllables(self, number: int) -> None:
         self.contexts[5] = number
 
     @property
-    def length_10ms(self):
-        """
-        ノート長(e7)
+    def length_10ms(self) -> int | Decimal | str:
+        """ノート長(e7)
+
         10ms単位の整数で計算
         """
         return self.contexts[6]
 
     @length_10ms.setter
-    def length_10ms(self, length: int):
+    def length_10ms(self, length: int | Decimal | str) -> None:
         self.contexts[6] = length
 
     @property
-    def length(self):
-        """
-        ノート長(e8)
+    def length(self) -> int | str:
+        """ノート長(e8)
+
         96分音符いくつ分かで計算
         """
         return self.contexts[7]
 
     @length.setter
-    def length(self, length: int):
+    def length(self, length: int) -> None:
         self.contexts[7] = length
 
     @property
-    def length_100ns(self):
-        """
-        ノート長(ラベル出力なし)
+    def length_100ns(self) -> Decimal | str:
+        """ノート長(ラベル出力なし)
+
         100ns単位の整数で計算
         """
         if 'xx' in (self.tempo, self.length):
@@ -1437,70 +1387,64 @@ class Note(UserList):
         return Decimal(25000000 * int(self.length) / Decimal(self.tempo))
 
     @property
-    def position(self):
-        """
-        フレーズ内での位置(e18)
-        """
+    def position(self) -> int | str:
+        """フレーズ内での位置(e18)"""
         return self.contexts[17]
 
     @position.setter
-    def position(self, position: int):
+    def position(self, position: int | str) -> None:
         self.contexts[17] = position
 
     @property
-    def position_backward(self):
-        """
-        フレーズ内での後ろから数えた位置(e19)
+    def position_backward(self) -> int | str:
+        """フレーズ内での後ろから数えた位置(e19)
+
         1-indexed
         """
         return self.contexts[18]
 
     @position_backward.setter
-    def position_backward(self, position_backward: int):
+    def position_backward(self, position_backward: int | str) -> None:
         self.contexts[18] = position_backward
 
     @property
-    def position_100ms(self):
-        """
-        フレーズ内での位置(e20)
+    def position_100ms(self) -> int | Decimal | str:
+        """フレーズ内での位置(e20)
+
         100ms単位
         """
         return self.contexts[19]
 
     @position_100ms.setter
-    def position_100ms(self, position: int):
+    def position_100ms(self, position: int | Decimal | str) -> None:
         self.contexts[19] = position
 
     @property
-    def position_100ms_backward(self):
-        """
-        フレーズ内での後ろから数えた位置(e21)
+    def position_100ms_backward(self) -> int | Decimal | str:
+        """フレーズ内での後ろから数えた位置(e21)
+
         100ms単位
         """
         return self.contexts[20]
 
     @position_100ms_backward.setter
-    def position_100ms_backward(self, position_backward: int):
+    def position_100ms_backward(self, position_backward: int | Decimal | str) -> None:
         self.contexts[20] = position_backward
 
     @property
     def phonemes(self) -> list:
-        """
-        Note内のすべてのPhonemeオブジェクトを並べたリストを返す。
-        """
+        """Note内のすべてのPhonemeオブジェクトを並べたリストを返す。"""
         return list(chain.from_iterable(self))
 
     @property
     def start(self) -> int:
-        """
-        ノート内の最初の音素の発声開始時刻。
-        """
+        """ノート内の最初の音素の発声開始時刻。"""
         return self[0][0].start
 
     @start.setter
-    def start(self, start_time: int):
-        """
-        ノートの開始時刻を上書きする。
+    def start(self, start_time: int) -> None:
+        """ノートの開始時刻を上書きする。
+
         ノート内の全音素の発声開始時刻を上書きする。
         """
         for phonemes in self.phonemes:
@@ -1508,99 +1452,95 @@ class Note(UserList):
 
     @property
     def end(self) -> int:
-        """
-        ノート内の最後の音素の発声終了時刻。
-        """
+        """ノート内の最後の音素の発声終了時刻。"""
         return self[-1][-1].end
 
     @end.setter
-    def end(self, end_time: int):
-        """
-        ノートの終了時刻を上書きする。
+    def end(self, end_time: int) -> None:
+        """ノートの終了時刻を上書きする。
+
         ノート内の全音素の発声終了時刻を上書きする。
         """
         for phonemes in self.phonemes:
             phonemes.end = end_time
 
     def is_break(self) -> bool:
-        """
-        促音ノートかどうかを返す。
-        """
+        """促音ノートかどうかを返す。"""
         phonemes = self.phonemes
         return len(phonemes) == 1 and phonemes[0].is_break()
 
     def is_rest(self) -> bool:
-        """
-        休符かどうかを返す。
+        """休符かどうかを返す。
+
         ノート内の最初の音素が休符かどうかで判断する
         """
         return self[0][0].is_rest()
 
     def is_pau(self) -> bool:
-        """
-        後方互換のために残している。
+        """後方互換のために残している。
+
         'is_pau()' is now 'is_rest()'
         """
         return self.is_rest()
 
 
 class Syllable(UserList):
-    """
-    1音節を扱うクラス
+    """1音節を扱うクラス
+
     昨日の音節 A (a1~a5)
     今日の音節 B (b1~b5)
     明日の音節 C (c1~c5)
     [Phoneme, Phoneme, ..., Phoneme]
     """
 
-    def __init__(self, init=None):
+    def __init__(self, init: Iterable[Phoneme] | None = None) -> None:
+        """Syllable を初期化する。"""
         super().__init__(init)
-        self.contexts = ['xx'] * 5
+        # 'xx' または数値が入るため、要素の型は不定
+        self.contexts: list[Any] = ['xx'] * 5
 
     @property
-    def number_of_phonemes(self):
-        """
-        音節内の音素数(b1)
-        """
+    def number_of_phonemes(self) -> int | str:
+        """音節内の音素数(b1)"""
         return self.contexts[0]
 
     @number_of_phonemes.setter
-    def number_of_phonemes(self, number: int):
+    def number_of_phonemes(self, number: int) -> None:
         self.contexts[0] = number
 
     @property
-    def position(self):
-        """
-        ノート内での位置(b2)
+    def position(self) -> int | str:
+        """ノート内での位置(b2)
+
         1-indexed
         """
         return self.contexts[1]
 
     @position.setter
-    def position(self, position: int):
+    def position(self, position: int) -> None:
         self.contexts[1] = position
 
     @property
-    def position_backward(self):
-        """
+    def position_backward(self) -> int | str:
+        """ノート内での後ろから数えた位置(b3)
 
-        ノート内での後ろから数えた位置(b3)
         1-indexed
         """
         return self.contexts[2]
 
     @position_backward.setter
-    def position_backward(self, position_backward: int):
+    def position_backward(self, position_backward: int) -> None:
         self.contexts[2] = position_backward
 
 
 class Phoneme:
-    """
-    音素を扱うクラス
+    """音素を扱うクラス
+
     p1~p16
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
+        """Phoneme を初期化する。"""
         # 発声開始時刻
         self.start: int = 0
         # 発声終了時刻
@@ -1612,45 +1552,38 @@ class Phoneme:
         # p9: フラグ
         self.flag: str = 'xx'
         # p12: 音節(Syllable)内の、先頭から数えた位置
-        self.position: int = 'xx'
+        self.position: int | str = 'xx'
         # p13: 音節(Syllable)内の、末尾から数えた位置
-        self.position_backward: int = 'xx'
+        self.position_backward: int | str = 'xx'
         # p14: 今が子音のときのみに定義される、直前の母音からの距離
-        self.distance_from_previous_vowel: int = 'xx'
+        self.distance_from_previous_vowel: int | str = 'xx'
         # p15: 今が子音のときのみに定義される、直後の母音までの距離
-        self.distance_to_next_vowel: int = 'xx'
+        self.distance_to_next_vowel: int | str = 'xx'
         # 未定義のコンテキスト
         self.undefined_context = 'xx'
 
-    def __str__(self):
+    def __str__(self) -> str:
+        """'開始時刻 終了時刻 音素記号' の形式の文字列を返す。"""
         return f'{self.start} {self.end} {self.identity}'
 
     @property
     def duration(self) -> int:
-        """
-        discription
-        """
+        """Discription"""
         return self.end - self.start
 
-    def is_vowel(self):
-        """
-        母音かどうか
-        """
+    def is_vowel(self) -> bool:
+        """母音かどうか"""
         return self.language_independent_identity == 'v'
 
-    def is_consonant(self):
-        """
-        子音かどうか
-        """
+    def is_consonant(self) -> bool:
+        """子音かどうか"""
         return self.language_independent_identity == 'c'
 
-    def is_rest(self):
-        """
-        休符かどうか
-        """
+    def is_rest(self) -> bool:
+        """休符かどうか"""
         return self.language_independent_identity in ('s', 'p')
 
-    def is_pau(self):
+    def is_pau(self) -> bool:
         """休符かどうかを判定
 
         後方互換のために残した。
@@ -1658,17 +1591,13 @@ class Phoneme:
         """
         return self.is_rest()
 
-    def is_break(self):
-        """
-        息継ぎかどうか
-        """
+    def is_break(self) -> bool:
+        """息継ぎかどうか"""
         return self.language_independent_identity == 'b'
 
 
 def adjust_pau_contexts(full_label: HTSFullLabel, strict: bool = True) -> HTSFullLabel:
-    """
-    出力用に休符まわりの音節コンテキストを調整する。
-    """
+    """出力用に休符まわりの音節コンテキストを調整する。"""
     # deepcopyが深く、できるだけSinsyの出力に近づける。でも遅い。
     if strict:
         new_label = HTSFullLabel()
@@ -1705,9 +1634,7 @@ def adjust_pau_contexts(full_label: HTSFullLabel, strict: bool = True) -> HTSFul
 
 
 def adjust_break_contexts(full_label: HTSFullLabel) -> HTSFullLabel:
-    """
-    促音ノートの音高情報を削除する。
-    """
+    """促音ノートの音高情報を削除する。"""
     new_label = deepcopy(full_label)
     for ol in new_label:
         if ol.note.is_break():
@@ -1715,10 +1642,8 @@ def adjust_break_contexts(full_label: HTSFullLabel) -> HTSFullLabel:
     return new_label
 
 
-def main():
-    """
-    直接実行された時にやるやつ
-    """
+def main() -> None:
+    """直接実行された時にやるやつ"""
     path_hts_in = input('path_hts_in: ')
     label = load(path_hts_in)
     label.song.autofill()

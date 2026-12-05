@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 # Copyright (c) 2020 oatsu
-"""
-HTSフルラベルをUSTファイルに変換する。
-"""
+"""HTSフルラベルをUSTファイルに変換する。"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
 import utaupy as up
 
 
-def htsnote2ustnote(hts_note: up.hts.Note, d_table: dict = None, joint: str = ' ') -> up.ust.Note:
-    """
-    utaupy.hts.Note を utaupy.ust.Note に変換する。
+def htsnote2ustnote(
+    hts_note: up.hts.Note, d_table: dict[str, list[str]] | None = None, joint: str = ' '
+) -> up.ust.Note:
+    """utaupy.hts.Note を utaupy.ust.Note に変換する。
 
     joint: 音素記号を結合するときにはさむ文字
     """
@@ -31,10 +35,8 @@ def htsnote2ustnote(hts_note: up.hts.Note, d_table: dict = None, joint: str = ' 
     return ust_note
 
 
-def clean_beat(ust):
-    """
-    不要な拍子情報を削除する
-    """
+def clean_beat(ust: up.ust.Ust) -> None:
+    """不要な拍子情報を削除する"""
     # 拍子情報を一時的に記憶する変数
     beat = None
     # 拍子情報が変化する部分だけラベルを残す
@@ -45,9 +47,11 @@ def clean_beat(ust):
             beat = note.label
 
 
-def songobj2ustobj(hts_song: up.hts.Song, d_table: dict = None, joint: str = ' ') -> up.ust.Ust:
-    """
-    Song オブジェクトを Ust オブジェクトに変換する。
+def songobj2ustobj(
+    hts_song: up.hts.Song, d_table: dict[str, list[str]] | None = None, joint: str = ' '
+) -> up.ust.Ust:
+    """Song オブジェクトを Ust オブジェクトに変換する。
+
     joint: 音素記号を結合するときにはさむ文字
     """
     ust = up.ust.Ust()
@@ -62,20 +66,21 @@ def songobj2ustobj(hts_song: up.hts.Song, d_table: dict = None, joint: str = ' '
     return ust
 
 
-def hts2ust(path_hts, path_ust, path_table=None, joint: str = ' '):
-    """
-    HTSフルコンテキストラベルファイルをUSTファイルに変換する。
-    """
+def hts2ust(
+    path_hts: str,
+    path_ust: str | Path,
+    path_table: str | None = None,
+    joint: str = ' ',
+) -> None:
+    """HTSフルコンテキストラベルファイルをUSTファイルに変換する。"""
     d_table = up.table.load(path_table) if path_table is not None else None
     full_label = up.hts.load(path_hts)
     ust = songobj2ustobj(full_label.song, d_table, joint=joint)
     ust.write(path_ust)
 
 
-def main():
-    """
-    ファイル変換をする。
-    """
+def main() -> None:
+    """ファイル変換をする。"""
     from glob import glob
     from os.path import isfile, join, splitext
 

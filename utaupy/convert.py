@@ -1,11 +1,11 @@
 #! /usr/bin/env python3
 # Copyright (c) oatsu
-"""
-UTAU関連ファイルの相互変換
-"""
+"""UTAU関連ファイルの相互変換"""
+
+from __future__ import annotations
+
 # from pysnooper import snoop
 # from pprint import pprint
-
 # from . import reaper as _reaper
 # from . import reclist as _reclist
 # from . import table as _table
@@ -14,15 +14,13 @@ from utaupy import otoini as _otoini
 from utaupy import ust as _ust
 
 
-def main():
+def main() -> None:
     """ここ書く必要なくない？"""
     print('AtomとReaperが好き')
 
 
-def svp2ust(svp, debug=False):
-    """
-    svpファイルを受け取って、簡易的なustオブジェクトにする。
-    """
+def svp2ust(svp: dict, debug: bool = False) -> _ust.Ust:
+    """svpファイルを受け取って、簡易的なustオブジェクトにする。"""
     svnotes = svp['tracks'][0]['mainGroup']['notes']
 
     # ust.Noteを入れておくリスト
@@ -58,18 +56,22 @@ def svp2ust(svp, debug=False):
 
 
 def ust2otoini(
-    ust, name_wav, d_table, mode='romaji_cv', dt=100, replace=True, debug=False
-):
-    """
-    UstクラスオブジェクトからOtoIniクラスオブジェクトを生成
+    ust: _ust.Ust,
+    name_wav: str,
+    d_table: dict[str, list[str]],
+    mode: str = 'romaji_cv',
+    dt: int = 100,
+    replace: bool = True,
+    debug: bool = False,
+) -> _otoini.OtoIni:
+    """UstクラスオブジェクトからOtoIniクラスオブジェクトを生成
+
     機能選択部分
     """
     allowed_modes = ['mono', 'romaji_cv']
     if mode == 'romaji_cv':
         print('  変換モード : ひらがな歌詞 → ローマ字CV')
-        otoini = ust2otoini_romaji_cv(
-            ust, name_wav, d_table, dt, replace=replace, debug=debug
-        )
+        otoini = ust2otoini_romaji_cv(ust, name_wav, d_table, dt, replace=replace, debug=debug)
     elif mode == 'mono':
         print('  変換モード : ひらがな歌詞 → ローマ字モノフォン')
         otoini = ust2otoini_mono(ust, name_wav, d_table, debug=debug)
@@ -78,9 +80,15 @@ def ust2otoini(
     return otoini
 
 
-def ust2otoini_mono(ust, name_wav, d_table, dt=100, debug=False):
-    """
-    UstクラスオブジェクトからOtoIniクラスオブジェクトを生成
+def ust2otoini_mono(
+    ust: _ust.Ust,
+    name_wav: str,
+    d_table: dict[str, list[str]],
+    dt: int = 100,
+    debug: bool = False,
+) -> _otoini.OtoIni:
+    """UstクラスオブジェクトからOtoIniクラスオブジェクトを生成
+
     vowel_otoの対称は母音以外に 'N', 'cl' なども含まれる。
     mode : otoiniのエイリアス種別選択
     【パラメータ設定図】
@@ -125,9 +133,7 @@ def ust2otoini_mono(ust, name_wav, d_table, dt=100, debug=False):
             phonemes = d_table[simple_oto.alias]
         except KeyError as e:
             print('KeyError in utaupy.convert.ust2otoini_mono---------')
-            print(
-                'ひらがなローマ字変換に失敗しました。半角スペースで音素分割してぶち込みます。'
-            )
+            print('ひらがなローマ字変換に失敗しました。半角スペースで音素分割してぶち込みます。')
             print('エラー詳細:', e)
             print('--------------------------------------\n')
             phonemes = simple_oto.alias.split()
@@ -205,9 +211,16 @@ def ust2otoini_mono(ust, name_wav, d_table, dt=100, debug=False):
     return mono_otoini
 
 
-def ust2otoini_romaji_cv(ust, name_wav, d_table, dt=100, replace=True, debug=False):
-    """
-    UstクラスオブジェクトからOtoIniクラスオブジェクトを生成
+def ust2otoini_romaji_cv(
+    ust: _ust.Ust,
+    name_wav: str,
+    d_table: dict[str, list[str]],
+    dt: int = 100,
+    replace: bool = True,
+    debug: bool = False,
+) -> _otoini.OtoIni:
+    """UstクラスオブジェクトからOtoIniクラスオブジェクトを生成
+
     dt   : 左ブランク - オーバーラップ - 先行発声 - 固定範囲と右ブランク の距離
     mode : otoiniのエイリアス種別選択
     【パラメータ設定図】
@@ -239,9 +252,7 @@ def ust2otoini_romaji_cv(ust, name_wav, d_table, dt=100, replace=True, debug=Fal
             oto.alias = note.lyric
         oto.offset = t - (2 * dt)  # 左ブランクはノート開始位置より2段手前
         oto.preutterance = 2 * dt  # 先行発声はノート開始位置
-        oto.consonant = min(
-            3 * dt, length + 2 * dt
-        )  # 子音部固定範囲は先行発声より1段後ろか終端
+        oto.consonant = min(3 * dt, length + 2 * dt)  # 子音部固定範囲は先行発声より1段後ろか終端
         oto.cutoff = -(
             length + 2 * dt
         )  # 右ブランクはノート終端、負で左ブランク相対時刻、正で絶対時刻
@@ -273,9 +284,9 @@ def ust2otoini_romaji_cv(ust, name_wav, d_table, dt=100, replace=True, debug=Fal
     return otoini
 
 
-def otoini2label(otoini, mode='auto', debug=False):
-    """
-    OtoIniクラスオブジェクトからLabelクラスオブジェクトを生成
+def otoini2label(otoini: _otoini.OtoIni, mode: str = 'auto', debug: bool = False) -> _label.Label:
+    """OtoIniクラスオブジェクトからLabelクラスオブジェクトを生成
+
     発声開始: オーバーラップ
     発声終了: 次のノートのオーバーラップ
     発音記号: エイリアス流用
@@ -295,10 +306,7 @@ def otoini2label(otoini, mode='auto', debug=False):
         raise ValueError(f'argument "mode" must be in {allowed_modes}')
     # エイリアスのタイプ自動判別
     if mode == 'auto':
-        if otoini.is_mono():
-            mode = 'mono'
-        else:
-            mode = 'romaji_cv'
+        mode = 'mono' if otoini.is_mono() else 'romaji_cv'
     if mode == 'romaji_cv':
         # print('  mode: OtoIni(romaji_cv) -> Label(mono)')
         # モノフォン化
@@ -307,12 +315,12 @@ def otoini2label(otoini, mode='auto', debug=False):
     #     print('  mode: OtoIni(mono) -> Label(mono)')
 
     # 計算の重複を避けるために [[発音開始時刻, 発音記号], ...] の仮リストにする
-    tmp = []
+    tmp: list[tuple[int, str]] = []
     for oto in otoini:
         if debug:
             print(str(oto))
         t_start = int(time_order_ratio * (oto.offset + oto.preutterance))
-        tmp.append([t_start, oto.alias])
+        tmp.append((t_start, oto.alias))
 
     # OtoオブジェクトをPhonemeオブジェクトに変換する
     label = _label.Label()
@@ -334,9 +342,9 @@ def otoini2label(otoini, mode='auto', debug=False):
     return label
 
 
-def label2otoini(label, name_wav):
-    """
-    LabelオブジェクトをOtoIniオブジェクトに変換
+def label2otoini(label: _label.Label, name_wav: str) -> _otoini.OtoIni:
+    """LabelオブジェクトをOtoIniオブジェクトに変換
+
     モノフォン、CV、VCV とかの選択肢が必要そう
     otoini_time_order: otoiniの時間オーダー。
     label_time_order : ラベルの時間オーダー。

@@ -1,8 +1,8 @@
 #! /usr/bin/env python3
 # Copyright (c) oatsu
-"""
-UTAU音源を扱うモジュール
-"""
+"""UTAU音源を扱うモジュール"""
+
+from __future__ import annotations
 
 import platform
 from collections import UserDict
@@ -10,14 +10,14 @@ from glob import glob
 from os.path import dirname, expandvars
 
 from . import otoini as _otoini
+from . import ust as _ust
 
 # Windowsのとき
 if str(platform.system()) == 'Windows':
     import winreg
 
     def utau_root() -> str:
-        """
-        utau.exe のフォルダのパスを返す。
+        """utau.exe のフォルダのパスを返す。
 
         - 拡張子 '.ust' は UTAUSequenceText としてレジストリに登録されている。
         - UTAUSequenceText に関連付けられている UTAU.exeのパスを取得する。
@@ -45,8 +45,7 @@ if str(platform.system()) == 'Windows':
 else:
 
     def utau_root() -> str:
-        """
-        utau.exe のフォルダのパスを返す。
+        """utau.exe のフォルダのパスを返す。
 
         - 拡張子 '.ust' は UTAUSequenceText としてレジストリに登録されている。
         - UTAUSequenceText に関連付けられている UTAU.exeのパスを取得する。
@@ -56,29 +55,32 @@ else:
 
 
 def utau_appdata_root() -> str:
-    r"""
-    プラグインとか音源が置いてあるフォルダのパスを返す。
+    r"""プラグインとか音源が置いてあるフォルダのパスを返す。
+
     C:\Users\{username}\AppData\Roaming\UTAU
     """
     return expandvars(r'%APPDATA%\UTAU')
 
 
 class PrefixMap(UserDict):
-    """
-    UTAUの多音階音源用の prefixmap ファイルを扱うクラス。
+    """UTAUの多音階音源用の prefixmap ファイルを扱うクラス。
+
     prefixmap_obj[音階名] または prefixmap_obj[音階番号] で
     サフィックス文字列を取得できるようにしたい。
     """
 
-    def __init__(self, path):
+    def __init__(self, path: str) -> None:
+        """prefix.map を読み込む。"""
         super().__init__()
-        self.comment_lines = []
+        self.comment_lines: list[str] = []
         with open(path, encoding='cp932') as prefixmap_file:
             lines = prefixmap_file.readlines()
         # 改行文字を削除、コメント行を無視
         lines = [line.rstrip('\r\n') for line in lines if not line.startswith('//')]
-        # 空白で区切って {音程: suffix文字列} の辞書にする
-        lines_2d = [line.split(maxsplit=1) for line in lines]
+        # 「音階名<TAB>prefix<TAB>suffix」の形式なのでタブで区切る (空白は prefix/suffix の一部)
+        lines_2d = [line.split('\t') for line in lines if line.strip()]
+        # {音階番号: prefix文字列} の辞書
+        self.prefixes: dict[str, str] = {}
         # 音程表記をUSTでの音階番号に変換
         abc_to_notenum = {
             'C1': '24',
@@ -180,19 +182,19 @@ class PrefixMap(UserDict):
         }
         # {音階番号: suffix文字列} の辞書になる
         for line in lines_2d:
-            if len(line) == 1:
-                self.data.update({abc_to_notenum[line[0]]: ''})
-            else:
-                self.data.update({abc_to_notenum[line[0]]: line[1]})
+            notenum = abc_to_notenum[line[0].strip()]
+            self.prefixes[notenum] = line[1] if len(line) > 1 else ''
+            self.data[notenum] = line[2] if len(line) > 2 else ''
 
 
 class UtauVoiceBank:
-    """
-    UTAU音源の原音設定を扱うクラス。
-    音階と歌詞（連続音）を指定したら、原音設定を返すようにしたい。
+    """UTAU音源の原音設定を扱うクラス。
+
+    音階と歌詞(連続音)を指定したら、原音設定を返すようにしたい。
     """
 
-    def __init__(self, path):
+    def __init__(self, path: str) -> None:
+        """音源フォルダを読み込む。"""
         super().__init__()
         self.path = path
         self.prefixmap = PrefixMap(f'{self.path}/prefix.map')
@@ -202,9 +204,10 @@ class UtauVoiceBank:
         for path_otoini in all_otoini_paths:
             self.otoini.data += _otoini.load(path_otoini).data
 
-    def autoselect_alias(self, utaupy_ust_note):
-        """
-        voicebank       : utaupy.utau.UtauVoiceBank オブジェクト
+    def autoselect_alias(self, utaupy_ust_note: _ust.Note) -> str:
+        """ノートの歌詞と音程からエイリアスを決定する。
+
+        Voicebank       : utaupy.utau.UtauVoiceBank オブジェクト
         utaupy_ust_note : utaupy.Ust.Note オブジェクト
         use_atalias     : Noteオブジェクトの '@alias' を使用するかどうか。
                           voicebankで指定しているUTAU音源が
@@ -221,13 +224,15 @@ class UtauVoiceBank:
         # USTでエイリアスを強制指定している場合
         if lyric.startswith('?'):
             return lyric.lstrip('?')
-        # 普通の歌詞の場合はprefixmapを参照してサフィックス追加
+        # 普通の歌詞の場合はprefixmapを参照してプレフィックスとサフィックスを追加
         # TODO: すでにサフィックスがある場合に不具合を回避する必要がある
-        return lyric + self.prefixmap[str(utaupy_ust_note.notenum)]
+        notenum = str(utaupy_ust_note.notenum)
+        return self.prefixmap.prefixes.get(notenum, '') + lyric + self.prefixmap.get(notenum, '')
 
-    def get_oto(self, utaupy_ust_note, suffix_exists=False):
-        """
-        voicebank       : utaupy.utau.UtauVoiceBank オブジェクト
+    def get_oto(self, utaupy_ust_note: _ust.Note, suffix_exists: bool = False) -> _otoini.Oto:
+        """ノートに対応する原音設定の値を取得する。
+
+        Voicebank       : utaupy.utau.UtauVoiceBank オブジェクト
         utaupy_ust_note : utaupy.Ust.Note オブジェクト
         use_atparam     : Noteオブジェクトの '@alias' などを使用するかどうか。
                           voicebankで指定しているUTAU音源が
@@ -235,20 +240,24 @@ class UtauVoiceBank:
                           Falseにするほうがよい。
         Noteオブジェクトに対応する原音設定の値を取得する。
         """
-        if suffix_exists is False:
-            alias = self.autoselect_alias(utaupy_ust_note)
-        # 原音にちゃんとあるかどうか
-        if alias in self.otoini:
-            oto_for_the_alias = self.otoini[alias]
-        # なければ全部の数値がゼロの原音設定値を返す
+        if suffix_exists:
+            # 歌詞にサフィックスが含まれている場合はそのままエイリアスとする
+            alias = utaupy_ust_note.lyric.lstrip('?')
         else:
-            oto_for_the_alias = _otoini.Oto()
-            oto_for_the_alias.alias = alias
+            alias = self.autoselect_alias(utaupy_ust_note)
+        # 原音にちゃんとあるかどうか (UTAU と同様に最初に見つかったものを使う)
+        for oto in self.otoini:
+            if oto.alias == alias:
+                return oto
+        # なければ全部の数値がゼロの原音設定値を返す
+        oto_for_the_alias = _otoini.Oto()
+        oto_for_the_alias.alias = alias
         return oto_for_the_alias
 
-    def autoadjust_parameters(self, utaupy_ust_ust):
-        """
-        voicebank       : utaupy.utau.UtauVoiceBank オブジェクト
+    def autoadjust_parameters(self, utaupy_ust_ust: _ust.Ust) -> None:
+        """USTの各ノートのパラメータを自動調整する。
+
+        Voicebank       : utaupy.utau.UtauVoiceBank オブジェクト
         utaupy_ust_ust  : utaupy.Ust.Ust オブジェクト
 
         # TODO: プラグイン用に'@'パラメータに対応させる。

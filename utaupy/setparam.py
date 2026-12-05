@@ -1,16 +1,17 @@
 #! /usr/bin/env python3
-# coding: utf-8
-"""
-setParamプラグインで設定(原音設定など)を読み込むモジュールです。
-"""
+"""setParamプラグインで設定(原音設定など)を読み込むモジュールです。"""
+
+from __future__ import annotations
+
 import os
 import sys
+from typing import Any
+
 from utaupy import otoini as _otoini
 
 
-def load():
-    """
-    setParamプラグインの汎用的な初期設定を行う。
+def load() -> tuple[str, _otoini.OtoIni]:
+    """setParamプラグインの汎用的な初期設定を行う。
 
     Reference:
         ・原音設定に対してできること: utaupy > otoini.py > class OtoIni
@@ -28,9 +29,8 @@ def load():
     return path, otoing
 
 
-def read_inparam(key=None):
-    """
-    inParam.txtを読み込む。
+def read_inparam(key: str | None = None) -> Any:  # noqa: ANN401 (key 有無で dict か値かが変わる)
+    """inParam.txtを読み込む。
 
     Reference:
         setParamプラグインの仕様: setParam.exeのあるフォルダ > plugins > README.txt
@@ -47,7 +47,7 @@ def read_inparam(key=None):
     in_param_path = os.path.join(par_dir, 'inParam.txt')
 
     # inParam.txtを読み込む
-    with open(in_param_path, 'r', encoding='cp932') as f:
+    with open(in_param_path, encoding='cp932') as f:
         lines = [line.strip() for line in f.readlines()]
     vb_dir = lines[0]
     oto_sp_path = lines[1]
@@ -58,7 +58,8 @@ def read_inparam(key=None):
     select_rows = (
         list(map(int, select_rows_str.split(',')))
         if ',' in select_rows_str
-        else int(select_rows_str))
+        else int(select_rows_str)
+    )
 
     # inParam.txtのパスを元に、残りのパスを取得
     oto_ini_path = os.path.join(vb_dir, 'oto.ini')
@@ -78,5 +79,5 @@ def read_inparam(key=None):
         'comment_txt_path': comment_txt_path,  # setParam用コメントテキストのパス
     }
     if key:
-        return settings.get(key, None)
+        return settings.get(key)
     return settings

@@ -1,21 +1,24 @@
 #! /usr/bin/env python3
 # Copyright (c) oatsu
-"""
-UTAUのプラグイン用のモジュール
+"""UTAUのプラグイン用のモジュール。
+
 utaupy.ust.Ust をもとに、ファイル入出力機能を変更したもの。
 """
 
+from __future__ import annotations
+
 from copy import deepcopy
 from os.path import splitext
+from pathlib import Path
 from sys import argv
 from typing import Callable
 
 from utaupy import ust as _ust
 
 
-def run(your_function: Callable, option=None, path=None):
-    """
-    UTAUプラグインスクリプトファイルの入出力をする。
+def run(your_function: Callable, option: object = None, path: str | None = None) -> None:
+    """UTAUプラグインスクリプトファイルの入出力をする。
+
     your_function: 実行したい関数
     arguments: 実行オプションとか
     path: UTAUから出力されるプラグインスクリプトのパス
@@ -38,9 +41,9 @@ def run(your_function: Callable, option=None, path=None):
         plugin.write(path)
 
 
-def load(path: str, encoding='cp932'):
-    """
-    UTAUプラグイン一時ファイルを読み取る
+def load(path: str, encoding: str = 'cp932') -> UtauPlugin:
+    """UTAUプラグイン一時ファイルを読み取る。
+
     USTのやつを一部改変
     """
     # UtauPluginオブジェクト化
@@ -50,20 +53,19 @@ def load(path: str, encoding='cp932'):
 
 
 class UtauPlugin(_ust.Ust):
-    """
-    UTAUプラグインの一時ファイル用のクラス
+    """UTAUプラグインの一時ファイル用のクラス。
+
     UST用のクラスを継承
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
+        """初期化。"""
         super().__init__()
         # プラグインのときは[#TRACKEND]が不要
         self.trackend = None
 
-    def write(self, path: str, mode: str = 'w', encoding: str = 'cp932') -> str:
-        """
-        USTをファイル出力
-        """
+    def write(self, path: Path | str, mode: str = 'w', encoding: str = 'cp932') -> str:
+        """USTをファイル出力"""
         # 文字列にする
         s = str(deepcopy(self)) + '\n'
         # ファイル出力
@@ -72,8 +74,8 @@ class UtauPlugin(_ust.Ust):
         return s
 
     def as_ust(self) -> _ust.Ust:
-        """
-        utaupy.ust.Ustオブジェクトに変換する。
+        """utaupy.ust.Ustオブジェクトに変換する。
+
         USTファイルとして保存するときに使う。
         """
         plugin = deepcopy(self)

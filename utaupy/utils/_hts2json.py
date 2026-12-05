@@ -1,16 +1,15 @@
 #! /usr/bin/env python3
 # Copyright (c) 2020-2021 oatsu
-"""
-HTSフルコンテキストラベルをJSONと相互変換する。
-"""
+"""HTSフルコンテキストラベルをJSONと相互変換する。"""
+
+from __future__ import annotations
 
 import re
+from pathlib import Path
 
 
 def _load_hts_lines(lines: list) -> dict:
-    """
-    文字列のリスト(行のリスト)をもとに値を登録する。
-    """
+    """文字列のリスト(行のリスト)をもとに値を登録する。"""
     # ラベル情報のリスト
     labels = []
     # HTSフルコンテキストラベルの各行を読み取っていく
@@ -25,11 +24,14 @@ def _load_hts_lines(lines: list) -> dict:
         # コンテキスト文字列を /A: などの文字列で区切って一次元リストにする
         l_contexts = re.split('/.:', str_contexts)
         # 特定の文字でさらに区切って二次元リストにする
-        delimiters = re.escape('=+-~∼!@#$%^ˆ&;_|[]')
+        # NOTE: U+223C (TILDE OPERATOR) と U+02C6 (MODIFIER LETTER CIRCUMFLEX ACCENT) は
+        # 区切り文字として意図的に含めている
+        delimiters = re.escape('=+-~∼!@#$%^ˆ&;_|[]')  # noqa: RUF001
         l_contexts_2d = [re.split((f'[{delimiters}]'), s) for s in l_contexts]
         # 各種コンテキストを辞書に登録する
-        d_line.update(dict(
-            zip(('p', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'), l_contexts_2d)))
+        d_line.update(
+            dict(zip(('p', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'), l_contexts_2d))
+        )
         # ここからzipのもとのコード----------------------
         # d_line['p'] = l_contexts_2d[0]
         # d_line['a'] = l_contexts_2d[1]
@@ -49,44 +51,39 @@ def _load_hts_lines(lines: list) -> dict:
     return {'labels': labels}
 
 
-def _load(path: str, encoding='utf-8') -> dict:
-    """
-    HTSフルコンテキストラベル(Sinsy用)のファイルを読み取り、辞書にする。
-    """
+def _load(path: str | Path, encoding: str = 'utf-8') -> dict:
+    """HTSフルコンテキストラベル(Sinsy用)のファイルを読み取り、辞書にする。"""
     # ファイルを読み取って行のリストにする
     try:
-        with open(path, mode='r', encoding=encoding) as f:
+        with open(path, encoding=encoding) as f:
             lines = [line.rstrip('\r\n') for line in f.readlines()]
     except UnicodeDecodeError:
-        with open(path, mode='r', encoding='cp932') as f:
+        with open(path, encoding='cp932') as f:
             lines = [line.rstrip('\r\n') for line in f.readlines()]
     return _load_hts_lines(lines)
 
 
-def _export_flatjson(d: dict, path) -> str:
-    """
-    JSON文字列でファイル出力する。
+def _export_flatjson(d: dict, path: str | Path) -> str:
+    """JSON文字列でファイル出力する。
+
     1音素1行
     """
-    s = ',\n'.join([f'        {str(d_line)}' for d_line in d['labels']])
-    s = s.replace('\'', '"').replace('{', '{ ').replace('}', ' }')
-    s = '{\n    \"labels\": [\n' + s + '\n    ]\n}\n'
+    s = ',\n'.join([f'        {d_line!s}' for d_line in d['labels']])
+    s = s.replace("'", '"').replace('{', '{ ').replace('}', ' }')
+    s = '{\n    "labels": [\n' + s + '\n    ]\n}\n'
     with open(path, mode='w', encoding='utf-8', newline='\n') as f:
         f.write(s)
     return s
 
 
-def hts2json(path_lab_in, path_json_out):
-    """
-    HTSフルコンテキストラベルファイル(.lab) を
-    JSONファイル(.json) に変換する。
-    """
+def hts2json(path_lab_in: str | Path, path_json_out: str | Path) -> None:
+    """HTSフルコンテキストラベルファイル(.lab) を JSONファイル(.json) に変換する。"""
     _export_flatjson(_load(path_lab_in), path_json_out)
 
 
-def main():
-    """
-    直接起動したときの動作。
+def main() -> None:
+    """直接起動したときの動作。
+
     1つのラベルファイルをJSONに変換する。
     """
     from glob import glob

@@ -1,4 +1,6 @@
-from utaupy import (  # noqa: F401
+"""utaupy: UTAU 関連ファイルを扱うライブラリ。"""
+
+from utaupy import (
     backup,
     convert,
     hts,
@@ -15,3 +17,21 @@ from utaupy import (  # noqa: F401
     utauplugin,
     utils,
 )
+
+__all__ = [
+    'backup',
+    'convert',
+    'hts',
+    'label',
+    'otoini',
+    'reaper',
+    'reclist',
+    'setparam',
+    'shiro',
+    'svp',
+    'table',
+    'ust',
+    'utau',
+    'utauplugin',
+    'utils',
+]

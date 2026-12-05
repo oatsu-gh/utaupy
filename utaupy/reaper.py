@@ -1,7 +1,7 @@
 #! /usr/bin/env python3
 # Copyright (c) oatsu
-"""
-REAPERのリージョンCSVを扱うモジュールです。
+"""REAPERのリージョンCSVを扱うモジュールです。
+
 BOMなしUTF-8じゃないとREAPERは読み込んでくれません。
 REAPER v5, v6 で動作確認
 
@@ -18,44 +18,47 @@ REAPER v5, v6 で動作確認
 
 """
 
+from __future__ import annotations
+
 import csv
+from pathlib import Path
 from pprint import pprint
 
 
-def main():
+def main() -> None:
+    """直接実行されたときの挙動"""
     print('---REAPERのリージョンCSVを扱うモジュールです。importして使ってね。---')
     print('CSV読み取りテストをします。')
     path = input('CSVのパスを入力してください。\n>>> ')
-    l = load(path)
+    regioncsv = load(path)
     print()
-    pprint(l)
+    pprint(regioncsv)
 
 
-def load(path, mode='r', encoding='utf-8'):
-    """
-    REAPERのリージョンCSVを読み取る。
-    """
+def load(path: str | Path, mode: str = 'r', encoding: str = 'utf-8') -> RegionCsv:
+    """REAPERのリージョンCSVを読み取る。"""
     # 文字コードの候補
     choices = ['utf-8', 'cp932']
     if encoding in choices:
         choices.remove(encoding)
 
     # 指定された文字コードで読み取ろうとする
+    rows: list[list[str]]
     try:
         with open(path, mode=mode, encoding=encoding) as f:
-            l = list(csv.reader(f))
+            rows = list(csv.reader(f))
 
     # 上手くいかなかったらもう片方の文字コードで読み取る
     except UnicodeDecodeError as e:
         print('[WARN]', e)
         print(f'[INFO] 文字コードを {choices[0]} に変更して読み取ります。')
         with open(path, mode=mode, encoding=choices[0]) as f:
-            l = list(csv.reader(f))
+            rows = list(csv.reader(f))
 
-    tmp = []
+    tmp: list[Region] = []
     # 行ごとにRegionオブジェクトを生成
-    keys = tuple(l[0])
-    for v in l[1:]:
+    keys = tuple(rows[0])
+    for v in rows[1:]:
         region = Region()
         region.values = dict(zip(keys, v))
         tmp.append(region)
@@ -66,36 +69,29 @@ def load(path, mode='r', encoding='utf-8'):
 
 
 class RegionCsv:
-    """
-    REAPERのリージョンCSV用のクラス
-    """
+    """REAPERのリージョンCSV用のクラス"""
 
-    def __init__(self):
+    def __init__(self) -> None:
+        """空のリージョンリストを作る。"""
         # 辞書からなるリスト
-        self.__l = []
+        self.__l: list[Region] = []
 
     @property
-    def values(self):
-        """
-        値を確認
-        """
+    def values(self) -> list[Region]:
+        """値を確認"""
         return self.__l
 
     @values.setter
-    def values(self, l):
-        """
-        値を代入
-        """
-        self.__l = l
+    def values(self, regions: list[Region]) -> None:
+        """値を代入"""
+        self.__l = regions
 
-    def append(self, region):
+    def append(self, region: Region) -> None:
         """Regionオブジェクトを末尾に追加"""
         self.__l.append(region)
 
-    def write(self, path, mode='w'):
-        """
-        REAPERのリージョンに適したCSVを出力する。
-        """
+    def write(self, path: str | Path, mode: str = 'w') -> None:
+        """REAPERのリージョンに適したCSVを出力する。"""
         rows = [['#', 'Name', 'Start', 'End', 'Length']]
         for i, region in enumerate(self.__l):
             row = [f'R{i}', region.name, region.start, region.end, region.length]
@@ -107,58 +103,56 @@ class RegionCsv:
 
 
 class Region:
-    """
-    REAPERのリージョンひとつ分のクラス
-    辞書
-    """
+    """REAPERのリージョンひとつ分のクラス。辞書で値を持つ。"""
 
-    def __init__(self):
-        self.__d = {'#': '', 'Name': '', 'Start': '', 'End': '', 'Length': ''}
+    def __init__(self) -> None:
+        """空のリージョンを作る。"""
+        self.__d: dict[str, str] = {'#': '', 'Name': '', 'Start': '', 'End': '', 'Length': ''}
 
     @property
-    def values(self):
-        """
-        値を確認
-        """
+    def values(self) -> dict[str, str]:
+        """値を確認"""
         return self.__d
 
     @values.setter
-    def values(self, d):
-        """
-        値を代入
-        """
+    def values(self, d: dict[str, str]) -> None:
+        """値を代入"""
         self.__d = d
 
     @property
-    def name(self):
+    def name(self) -> str:
+        """Name の値"""
         return self.__d['Name']
 
     @name.setter
-    def name(self, x):
+    def name(self, x: str) -> None:
         self.__d['Name'] = x
 
     @property
-    def start(self):
+    def start(self) -> str:
+        """Start の値"""
         return self.__d['Start']
 
     @start.setter
-    def start(self, x):
+    def start(self, x: str) -> None:
         self.__d['Start'] = x
 
     @property
-    def end(self):
+    def end(self) -> str:
+        """End の値"""
         return self.__d['End']
 
     @end.setter
-    def end(self, x):
+    def end(self, x: str) -> None:
         self.__d['End'] = x
 
     @property
-    def length(self):
+    def length(self) -> str:
+        """Length の値"""
         return self.__d['Length']
 
     @length.setter
-    def length(self, x):
+    def length(self, x: str) -> None:
         self.__d['Length'] = x
 
 

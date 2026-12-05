@@ -1,6 +1,6 @@
 #! /usr/bin/env python3
-"""
-SynthVのS5PとSVPを扱うモジュールです。
+"""SynthVのS5PとSVPを扱うモジュールです。
+
 読み取り機能のみです。
 """
 
@@ -8,10 +8,8 @@ import json
 from collections import OrderedDict
 
 
-def load(path_svp):
-    """
-    SVPを読み取って辞書を返す
-    """
+def load(path_svp: str) -> OrderedDict:
+    """SVPを読み取って辞書を返す"""
     # ファイル内容を文字列として取得
     with open(path_svp) as f:
         s = f.read()
@@ -24,4 +22,4 @@ def load(path_svp):
     d = json.loads(b)
     d = OrderedDict(d)
     # pprint(d, width=200)
-    return d  # noqa:RET504
+    return d

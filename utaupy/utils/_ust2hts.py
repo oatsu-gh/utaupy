@@ -1,7 +1,7 @@
 #! /usr/bin/env python3
 # Copyright (c) 2020 oatsu
-"""
-USTファイルをHTSフルラベルに変換する。
+"""USTファイルをHTSフルラベルに変換する。
+
 Songオブジェクトを使って生成する。
 いまのところ日本語にしか対応していないので注意。
 
@@ -22,17 +22,17 @@ d2, d3, e2, e3, f2, f3 はスケール判定が必要なため、実行時にキ
 d3, e3, f3 には 'xx' を代入する。歌うときに休符の学習データ引っ張ってきそうな気はする。
 """
 
+from __future__ import annotations
+
 from decimal import Decimal
 
 import utaupy as up
 
 
 def ustnote2htsnote(
-    ust_note: up.ust.Note, d_table: dict, key_of_the_note: int = None
+    ust_note: up.ust.Note, d_table: dict[str, list[str]], key_of_the_note: int | None = None
 ) -> up.hts.Note:
-    """
-    utaupy.ust.Note を utaupy.hts.Note に変換する。
-    """
+    """utaupy.ust.Note を utaupy.hts.Note に変換する。"""
     # ノート全体の情報を登録
     hts_note = up.hts.Note()
     # e1
@@ -80,9 +80,11 @@ def ustnote2htsnote(
     return hts_note
 
 
-def ustobj2songobj(ust: up.ust.Ust, d_table: dict, key_of_the_note: int = None) -> up.hts.Song:
-    """
-    Ustオブジェクトをノートごとに処理して、HTS用に変換する。
+def ustobj2songobj(
+    ust: up.ust.Ust, d_table: dict[str, list[str]], key_of_the_note: int | None = None
+) -> up.hts.Song:
+    """Ustオブジェクトをノートごとに処理して、HTS用に変換する。
+
     日本語歌詞を想定するため、音節数は1とする。促音に注意。
 
     ust: Ustオブジェクト
@@ -112,10 +114,8 @@ def ust2hts(
     path_table: str,
     strict_sinsy_style: bool = True,
     as_mono: bool = False,
-):
-    """
-    USTファイルをLABファイルに変換する。
-    """
+) -> None:
+    """USTファイルをLABファイルに変換する。"""
     ust = up.ust.load(path_ust)
     d_table = up.table.load(path_table, encoding='utf-8')
     # Ust → HTSFullLabel
@@ -148,10 +148,8 @@ def ust2hts(
 #         path_hts, strict_sinsy_style=strict_sinsy_style, as_mono=as_mono)
 
 
-def main():
-    """
-    USTファイルをLABファイルおよびJSONファイルに変換する。
-    """
+def main() -> None:
+    """USTファイルをLABファイルおよびJSONファイルに変換する。"""
     from glob import glob
     from os.path import isfile, join, splitext
 
@@ -161,8 +159,8 @@ def main():
     path_table = input('path_table: ')
 
     for path_in in ust_files:
+        path_out = f'{splitext(path_in)[0]}.lab'
         try:
-            path_out = f'{splitext(path_in)[0]}.lab'
             # 変換
             ust2hts(path_in, path_out, path_table, strict_sinsy_style=False)
         except Exception as e:

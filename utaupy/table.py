@@ -1,15 +1,13 @@
 #! /usr/bin/env python3
-"""
-日本語とアルファベットの対応表を扱うモジュールです。
-"""
+"""日本語とアルファベットの対応表を扱うモジュールです。"""
 
 
-def main():
+def main() -> None:
     """呼び出されても特に何もしない"""
     print('平仮名とアルファベットの対応表を扱うモジュールです。')
 
 
-def load(path, encoding='utf-8') -> dict:
+def load(path: str, encoding: str = 'utf-8') -> dict:
     """テーブルを読み取ってインスタンス生成"""
     path = str(path).strip('\'"')
     if path.endswith('.table'):
@@ -19,7 +17,7 @@ def load(path, encoding='utf-8') -> dict:
     raise ValueError(f'Input path must end with ".table" or ".conf".: {path}')
 
 
-def load_table_file(path_table, encoding='utf-8') -> dict:
+def load_table_file(path_table: str, encoding: str = 'utf-8') -> dict:
     """テーブルを読み取ってインスタンス生成"""
     # ファイル読み取り
     try:
@@ -33,14 +31,14 @@ def load_table_file(path_table, encoding='utf-8') -> dict:
             with open(path_table, encoding='utf-8') as f:
                 lines = [line.strip() for line in f.readlines()]
     # 辞書にする
-    d_table = {}
+    d_table: dict[str, list[str]] = {}
     for line in lines:
         line_split = line.split()
         d_table[line_split[0]] = line_split[1:]
     return d_table
 
 
-def load_conf_file(path_conf, encoding='utf-8') -> dict:
+def load_conf_file(path_conf: str, encoding: str = 'utf-8') -> dict:
     """音素分類用のファイルを読み取って辞書を返す"""
     # ファイル読み取り
     try:
@@ -51,7 +49,7 @@ def load_conf_file(path_conf, encoding='utf-8') -> dict:
             with open(path_conf, encoding='cp932') as f:
                 lines = [line.strip() for line in f.readlines()]
         except UnicodeDecodeError:
-            with open(path_conf, mencoding='utf-8') as f:
+            with open(path_conf, encoding='utf-8') as f:
                 lines = [line.strip() for line in f.readlines()]
     # 辞書にする
     d_conf = {'SILENCES': ['sil'], 'PAUSES': ['pau'], 'BREAKS': ['br']}
