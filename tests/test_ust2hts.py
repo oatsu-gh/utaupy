@@ -62,3 +62,28 @@ def test_e22_uses_unrounded_length() -> None:
     """e22 は丸め前の累積から 1 回だけ丸める。(10.5*3=31.5 → 32)"""
     song = make_song([210, 210, 210, 210])
     assert song.all_notes[3].contexts[21] == 32
+
+
+def test_beat_position() -> None:
+    """拍内位置の階層と ±5 tick の吸着"""
+    from utaupy.utils._ust2hts import BEAT_OTHER, beat_position
+
+    assert [beat_position(t) for t in (0, 960, 240, 120, 160, 60, 80, 20)] == [1, *range(1, 8)]
+    assert beat_position(479) == 1  # 1 tick のずれは吸着する
+    assert beat_position(245) == 2
+    assert beat_position(10) == BEAT_OTHER
+
+
+def test_beat_position_field() -> None:
+    """beat_position_field=True で休符以外の e9 に書き、既定では xx のまま"""
+    u = ust.Ust()
+    for lyric, length in [('あ', 240), ('R', 120), ('あ', 120), ('あ', 480)]:
+        note = ust.Note()
+        note.lyric = lyric
+        note.length = length
+        u.notes.append(note)
+    u.tempo = 120
+    table = {**TABLE, 'R': ['pau']}
+    assert [n.contexts[8] for n in ustobj2songobj(u, table).all_notes] == ['xx'] * 4
+    song = ustobj2songobj(u, table, beat_position_field=True)
+    assert [n.contexts[8] for n in song.all_notes] == [1, 'xx', 3, 1]

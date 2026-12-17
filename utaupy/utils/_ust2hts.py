@@ -28,6 +28,23 @@ from decimal import Decimal
 
 import utaupy as up
 
+# 拍内位置 (onset tick mod 480) の階層。粗い順に判定し、該当した番号 (1 始まり) を返す。
+# beat, 8th, 16th, 8th 3 連, 32nd, 16th 3 連, 1/96。どれにも当たらなければ other。
+BEAT_GRIDS: tuple[int, ...] = (480, 240, 120, 160, 60, 80, 20)
+BEAT_OTHER = len(BEAT_GRIDS) + 1
+
+
+def beat_position(onset_tick: int, tolerance: int = 5) -> int:
+    """拍内位置 (onset tick)の階層 (1: beat ... 7: 1/96、8: other) を返す。
+
+    1 tick のずれなどを吸収するため、各グリッドから ±tolerance tick 以内なら吸着する。
+    """
+    for level, grid in enumerate(BEAT_GRIDS, start=1):
+        r = onset_tick % grid
+        if min(r, grid - r) <= tolerance:
+            return level
+    return BEAT_OTHER
+
 
 def ustnote2htsnote(
     ust_note: up.ust.Note, d_table: dict[str, list[str]], key_of_the_note: int | None = None
@@ -83,7 +100,10 @@ def ustnote2htsnote(
 
 
 def ustobj2songobj(
-    ust: up.ust.Ust, d_table: dict[str, list[str]], key_of_the_note: int | None = None
+    ust: up.ust.Ust,
+    d_table: dict[str, list[str]],
+    key_of_the_note: int | None = None,
+    beat_position_field: bool = False,
 ) -> up.hts.Song:
     """Ustオブジェクトをノートごとに処理して、HTS用に変換する。
 
@@ -95,6 +115,10 @@ def ustobj2songobj(
     key_of_the_note:
         曲のキーだが、USTからは判定できない。
         Sinsyでは 0 ~ 11 または 'xx' である。
+
+    beat_position_field:
+        True のとき、休符以外のノートの e9 (Sinsy で未定義、常に xx) に
+        拍内位置の階層 (beat_position) を整数で書く。
     """
     song = up.hts.Song()
     ust_notes = ust.notes
@@ -107,6 +131,12 @@ def ustobj2songobj(
     song.autofill()
     # 発声開始時刻と終了時刻をノート長に応じて設定
     song.reset_time()
+    if beat_position_field:
+        onset_tick = 0
+        for ust_note, hts_note in zip(ust_notes, song.all_notes, strict=True):
+            if not hts_note.is_rest():
+                hts_note.contexts[8] = beat_position(onset_tick)
+            onset_tick += int(ust_note.length)
     return song
 
 
@@ -116,12 +146,16 @@ def ust2hts(
     path_table: str,
     strict_sinsy_style: bool = True,
     as_mono: bool = False,
+    beat_position_field: bool = False,
 ) -> None:
-    """USTファイルをLABファイルに変換する。"""
+    """USTファイルをLABファイルに変換する。
+
+    beat_position_field: e9 に拍内位置の階層を書く (ustobj2songobj を参照)。
+    """
     ust = up.ust.load(path_ust)
     d_table = up.table.load(path_table, encoding='utf-8')
     # Ust → HTSFullLabel
-    hts_song = ustobj2songobj(ust, d_table)
+    hts_song = ustobj2songobj(ust, d_table, beat_position_field=beat_position_field)
     # HTSFullLabel中の重複データを削除して整理
     # ファイル出力
     hts_song.write(path_hts, strict_sinsy_style=strict_sinsy_style, as_mono=as_mono)
