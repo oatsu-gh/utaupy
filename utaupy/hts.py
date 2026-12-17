@@ -1048,11 +1048,11 @@ class Song(UserList):
             # フレーズ中で最初のノートのときは時間をリセットして、累積時間を増やす。
             elif note.position == 1:
                 note.contexts[21] = 0
-                counter += int(note.length)
+                counter += cast('Decimal | int', note.length_exact)
             # 休符でもなくて最初のノートでもないとき
             else:
-                note.contexts[21] = counter
-                counter += int(note.length)
+                note.contexts[21] = self._round_e8(counter)
+                counter += cast('Decimal | int', note.length_exact)
 
         counter = 0
         # 次の休符から数えた時間を登録する。
@@ -1063,12 +1063,17 @@ class Song(UserList):
                 note.contexts[22] = 'xx'
             # フレーズ中で最後のノートのときは時間をリセットして、累積時間を増やす。
             elif note.position_backward == 1:
-                counter = int(note.length)
-                note.contexts[22] = counter
+                counter = cast('Decimal | int', note.length_exact)
+                note.contexts[22] = self._round_e8(counter)
             # 休符でもなくて最後のノートでもないときは普通に登録して、累積時間を増やす。
             else:
-                counter += int(note.length)
-                note.contexts[22] = counter
+                counter += cast('Decimal | int', note.length_exact)
+                note.contexts[22] = self._round_e8(counter)
+
+    @staticmethod
+    def _round_e8(value: Decimal | int) -> int:
+        """累積した e8 単位の長さを整数に丸める(累積後に1回だけ)。"""
+        return int(Decimal(value).quantize(Decimal('0'), rounding=ROUND_HALF_UP))
 
     def _fill_e24_e25(self) -> None:
         """「フレーズ内での位置(パーセント表記) (e24, e25)」の項を埋める。
@@ -1264,6 +1269,8 @@ class Note(UserList):
         self.contexts: list[Any] = ['xx'] * 60
         self.position_100ns: Decimal | int | None = None
         self.position_100ns_backward: Decimal | int | None = None
+        # UST 由来の生の tick 数。設定されていれば e8 の丸めに依存せず時刻を計算する。
+        self.length_tick: int | None = None
 
     @property
     def absolute_pitch(self) -> str:
@@ -1375,6 +1382,15 @@ class Note(UserList):
     @length.setter
     def length(self, length: int) -> None:
         self.contexts[7] = length
+        # e8 を直接変更したら、生の tick は無効にする。
+        self.length_tick = None
+
+    @property
+    def length_exact(self) -> Decimal | int | str:
+        """ノート長(丸め前の e8 単位)。length_tick があれば tick / 20、なければ e8。"""
+        if self.length_tick is not None:
+            return Decimal(self.length_tick) / 20
+        return 'xx' if self.length == 'xx' else int(self.length)
 
     @property
     def length_100ns(self) -> Decimal | str:
@@ -1384,7 +1400,7 @@ class Note(UserList):
         """
         if 'xx' in (self.tempo, self.length):
             return 'xx'
-        return Decimal(25000000 * int(self.length) / Decimal(self.tempo))
+        return 25000000 * Decimal(cast('Decimal', self.length_exact)) / Decimal(self.tempo)
 
     @property
     def position(self) -> int | str:

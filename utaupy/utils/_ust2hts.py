@@ -54,6 +54,8 @@ def ustnote2htsnote(
     hts_note.tempo = Decimal(ust_note.tempo)
     # e8
     hts_note.length = round(ust_note.length / 20)
+    # lab 時刻などは、e8 の丸め誤差が累積しないよう生の tick から計算する。
+    hts_note.length_tick = int(ust_note.length)
 
     # UST内のノートの歌詞を空白で区切る
     kana_lyrics = ust_note.lyric.replace('っ', ' っ ').split()
